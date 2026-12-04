@@ -4,6 +4,7 @@ import { LockedError, openLetter, otherName, type OpenedLetter } from '../utils/
 import { lockText } from '../features/letters/lock';
 import { useNow } from '../features/letters/useNow';
 import { LetterBanner } from '../features/letters/LetterBanner';
+import { Birthday } from '../features/letters/Birthday';
 import { LetterCanvas } from '../features/letters/LetterCanvas';
 import { PageBackgroundImage } from '../features/letters/PageBackground';
 import { DEFAULT_LOOK } from '../features/letters/banner';
@@ -84,6 +85,7 @@ export const LetterReadPage: React.FC = () => {
 
         {state.kind === 'open' && (
           <article className="animate-fade-in">
+            <Birthday />
             <LetterCanvas stickers={look.stickers}>
               {state.letter.banner && (
                 <div className="mb-6">
