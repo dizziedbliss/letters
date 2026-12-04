@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Letters opened on 6 December 2026 show confetti and a birthday greeting.
+
 ### Changed
 
 - **Breaking:** sent letters are final. Their words, title, banner, stickers, locks and notification text can no longer be changed. To fix one, unsend it (only possible until it's opened), edit it, and send it again.
