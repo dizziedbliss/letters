@@ -90,11 +90,15 @@ export async function uploadMedia(file: File, folder: string): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error('only images for now');
   const blob = await shrink(file);
   const ext = blob.type === 'image/gif' ? 'gif' : 'webp';
-  const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+  return `storage:${await uploadBlob(blob, `${folder}/${crypto.randomUUID()}.${ext}`)}`;
+}
+
+/** Upload ready-made bytes to a new path in the bucket; returns that path. */
+export async function uploadBlob(blob: Blob, path: string): Promise<string> {
   const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, blob, {
     contentType: blob.type,
     cacheControl: '31536000', // every upload gets a new name, so it never changes
   });
   if (error) throw error;
-  return `storage:${path}`;
+  return path;
 }

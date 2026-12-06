@@ -251,6 +251,42 @@ function rpc(name: string, args: Row, me: string | null): Response {
     writeGate([...gate]);
     return json(null, 204);
   }
+  // The jigsaw lives in its own key, read fresh each time, so two demo tabs share it
+  if (name === 'get_jigsaw') {
+    const g = readJigsaw();
+    if (!g) return json(null);
+    const end = g.finishedAt ?? Date.now();
+    return json({
+      id: g.id, cols: g.cols, rows: g.rows, cut: g.cut, image: g.image, pieces: g.pieces,
+      elapsed_ms: end - g.startedAt,
+      duration_ms: g.finishedAt ? g.finishedAt - g.startedAt : null,
+    });
+  }
+  if (name === 'start_jigsaw') {
+    const id = crypto.randomUUID();
+    writeJigsaw({
+      id, cols: args.p_cols, rows: args.p_rows, cut: args.p_cut, image: args.p_image, pieces: args.p_pieces,
+      startedAt: Date.now(), finishedAt: null,
+    } as DemoJigsaw);
+    return json(id);
+  }
+  if (name === 'move_piece') {
+    const g = readJigsaw();
+    const i = args.p_piece as number;
+    if (!g || g.id !== args.p_game || g.finishedAt || !g.pieces[i] || g.pieces[i].placed) return json(null, 204);
+    const pc = g.pieces[i];
+    if (args.p_placed) {
+      if (Math.abs((args.p_x as number) - pc.col) > 0.5 || Math.abs((args.p_y as number) - pc.row) > 0.5) {
+        return pgError(400, 'that piece does not go there', 'P0001');
+      }
+      Object.assign(pc, { x: pc.col, y: pc.row, placed: true });
+    } else {
+      Object.assign(pc, { x: args.p_x, y: args.p_y });
+    }
+    if (g.pieces.every((q) => q.placed)) g.finishedAt = Date.now();
+    writeJigsaw(g);
+    return json(null, 204);
+  }
   if (name === 'clear_gate') {
     writeGate([]);
     return json(null, 204);
@@ -258,6 +294,32 @@ function rpc(name: string, args: Row, me: string | null): Response {
 
   return pgError(404, `function ${name} not found`, 'PGRST202');
 }
+
+interface DemoJigsaw {
+  id: string;
+  cols: number;
+  rows: number;
+  cut: unknown;
+  image: string;
+  pieces: { row: number; col: number; x: number; y: number; placed: boolean }[];
+  startedAt: number;
+  finishedAt: number | null;
+}
+const JIGSAW_KEY = 'letters-demo-jigsaw';
+const readJigsaw = (): DemoJigsaw | null => {
+  try {
+    return JSON.parse(localStorage.getItem(JIGSAW_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+const writeJigsaw = (g: DemoJigsaw) => {
+  try {
+    localStorage.setItem(JIGSAW_KEY, JSON.stringify(g));
+  } catch {
+    // full: the demo just forgets
+  }
+};
 
 const GATE_KEY = 'letters-demo-gate';
 const readGate = (): [string, number][] => {
@@ -467,7 +529,17 @@ const media: Record<string, string> = (() => {
 })();
 
 /** Used by lib/media.ts in demo mode: a "storage:" path -> its data URL. */
-export const demoMediaUrl = (path: string): string | null => media[path] ?? null;
+export const demoMediaUrl = (path: string): string | null => {
+  if (!media[path]) {
+    // another tab may have uploaded it since we loaded
+    try {
+      Object.assign(media, JSON.parse(localStorage.getItem(MEDIA_KEY) ?? '{}'));
+    } catch {
+      // keep what we have
+    }
+  }
+  return media[path] ?? null;
+};
 
 async function storage(req: Request, url: URL): Promise<Response> {
   const path = url.pathname.replace(/^\/storage\/v1\/object\//, '');
