@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { releasePush } from '../lib/push';
 import type { IntroDoc } from '../features/intro/doc';
 import type { Banner, LetterLook } from '../features/letters/banner';
+import type { CutDto, PieceDto } from '../features/games/jigsaw';
 
 export interface Letter {
   id: number;
@@ -501,5 +502,55 @@ export const threadsApi = {
     const { data, error } = await supabase.rpc('thread_activity');
     if (error) throw error;
     return new Map(((data ?? []) as { letter_id: number; unread: number }[]).filter((r) => r.unread > 0).map((r) => [r.letter_id, r.unread]));
+  },
+};
+
+// ---- the jigsaw you both play (0014) ----------------------------------------------------
+
+export interface JigsawGame {
+  id: string;
+  cols: number;
+  rows: number;
+  cut: CutDto;
+  /** Path in the media bucket, e.g. "games/<uuid>.jpg" */
+  image: string;
+  pieces: PieceDto[];
+  /** How long it's been going (or took), by the database's clock */
+  elapsedMs: number;
+  /** Set once every piece is placed */
+  durationMs: number | null;
+}
+
+export const jigsawApi = {
+  current: async (): Promise<JigsawGame | null> => {
+    const { data, error } = await supabase.rpc('get_jigsaw');
+    if (error) throw error;
+    if (!data) return null;
+    const g = data as Record<string, unknown>;
+    return {
+      id: g.id as string,
+      cols: g.cols as number,
+      rows: g.rows as number,
+      cut: g.cut as CutDto,
+      image: g.image as string,
+      pieces: g.pieces as PieceDto[],
+      elapsedMs: Number(g.elapsed_ms),
+      durationMs: g.duration_ms == null ? null : Number(g.duration_ms),
+    };
+  },
+  start: async (g: { cols: number; rows: number; cut: CutDto; image: string; pieces: PieceDto[] }): Promise<string> => {
+    const { data, error } = await supabase.rpc('start_jigsaw', {
+      p_cols: g.cols,
+      p_rows: g.rows,
+      p_cut: g.cut,
+      p_image: g.image,
+      p_pieces: g.pieces,
+    });
+    if (error) throw error;
+    return data as string;
+  },
+  move: async (game: string, piece: number, x: number, y: number, placed: boolean): Promise<void> => {
+    const { error } = await supabase.rpc('move_piece', { p_game: game, p_piece: piece, p_x: x, p_y: y, p_placed: placed });
+    if (error) throw error;
   },
 };

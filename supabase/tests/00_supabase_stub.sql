@@ -56,5 +56,8 @@ create table vault.decrypted_secrets (name text primary key, decrypted_secret te
 create schema realtime;
 create table realtime.messages (id bigserial, topic text, payload jsonb);
 alter table realtime.messages enable row level security;
+grant usage on schema realtime to authenticated;
+grant select, insert on realtime.messages to authenticated;
+grant usage on sequence realtime.messages_id_seq to authenticated;
 create function realtime.topic() returns text language sql stable as
   $$ select current_setting('realtime.topic', true) $$;

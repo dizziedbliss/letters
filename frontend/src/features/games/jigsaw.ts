@@ -16,6 +16,32 @@ export interface Cut {
 /** A piece's box extends this far (in cells) past its cell on every side, to hold its tabs. */
 export const PAD = 0.3;
 
+/** Height of the pile area under the board, in cells. */
+export const TRAY = 2.6;
+
+/** One piece as saved and shared: where it sits, in cells from the board's top-left. */
+export interface PieceDto {
+  row: number;
+  col: number;
+  x: number;
+  y: number;
+  placed: boolean;
+}
+
+/** The part of a cut that has to be saved (cols and rows are stored beside it). */
+export type CutDto = Pick<Cut, 'h' | 'v'>;
+
+/** All pieces in a loose pile under the board, in id order (id = row * cols + col). */
+export function scatter(cols: number, rows: number): PieceDto[] {
+  return Array.from({ length: cols * rows }, (_, id) => ({
+    row: Math.floor(id / cols),
+    col: id % cols,
+    x: -0.2 + Math.random() * (cols - 0.6),
+    y: rows + 0.5 + Math.random() * (TRAY - 1.4),
+    placed: false,
+  }));
+}
+
 const flip = (): Edge => (Math.random() < 0.5 ? 1 : -1);
 
 export function makeCut(cols: number, rows: number): Cut {
@@ -77,6 +103,7 @@ export function piecePath(cut: Cut, r: number, c: number, size: number): string 
 
 export interface CroppedPhoto {
   url: string;
+  blob: Blob;
   rows: number;
 }
 
@@ -108,7 +135,7 @@ export async function cropToBoard(file: Blob, cols: number): Promise<CroppedPhot
     const blob = await new Promise<Blob>((res, rej) =>
       canvas.toBlob((b) => (b ? res(b) : rej(new Error('encode failed'))), 'image/jpeg', 0.9),
     );
-    return { url: URL.createObjectURL(blob), rows };
+    return { url: URL.createObjectURL(blob), blob, rows };
   } finally {
     bmp.close();
   }
