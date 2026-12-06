@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Games door: a jigsaw. Pick a photo from your device, choose how many pieces, and drag them into place. Nothing is uploaded or saved.
 - Letters opened on 6 December 2026 show confetti and a birthday greeting.
 
 ### Changed

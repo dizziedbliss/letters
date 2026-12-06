@@ -25,6 +25,7 @@ function App() {
           <Route path="/letters/read/:id" element={guard(<pages.read />)} />
           <Route path="/write/intro" element={guard(<pages.builder />)} />
           <Route path="/write" element={guard(<pages.write />)} />
+          <Route path="/games" element={guard(<pages.games />)} />
         </Routes>
       </Suspense>
     </ErrorBoundary>
