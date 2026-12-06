@@ -2,8 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePageTransition } from '../components/transition/context';
 import { useConfirm } from '../components/common/useConfirm';
 import { Jigsaw, type CoopLink } from '../features/games/Jigsaw';
+import { CropFrame } from '../features/games/CropFrame';
 import { useJigsawRoom } from '../features/games/useJigsawRoom';
-import { cropToBoard, makeCut, rowsFor, scatter, type Cut, type PieceDto } from '../features/games/jigsaw';
+import {
+  SHAPES, cropToBoard, makeCut, rowsFor, scatter,
+  type Crop, type Cut, type PieceDto, type Shape,
+} from '../features/games/jigsaw';
 import { jigsawApi, myName, type JigsawGame } from '../utils/api';
 import { resolveMedia, uploadBlob } from '../lib/media';
 
@@ -18,15 +22,18 @@ type Playing =
 export const GamesPage: React.FC = () => {
   const { go } = usePageTransition();
   const { confirm, dialog } = useConfirm();
-  const room = useJigsawRoom(true);
+  const [name, setName] = useState<string | null>(null);
+  const room = useJigsawRoom(true, name);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<{ url: string; w: number; h: number } | null>(null);
   const [cols, setCols] = useState<(typeof SIZES)[number]>(4);
+  const [shape, setShape] = useState<Shape>('photo');
+  const [crop, setCrop] = useState<Crop | null>(null);
   const [game, setGame] = useState<Playing | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<'together' | 'solo' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [partner, setPartner] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   // Free the picture's memory when it's replaced and when leaving the page.
@@ -41,7 +48,7 @@ export const GamesPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    myName().then(setPartner).catch(() => {}); // only used to word the "start over?" question
+    myName().then(setName).catch(() => {}); // lets the other phone say who's here
   }, []);
 
   /** Open the puzzle saved for both of you, unless it's finished or already what we're showing. */
@@ -104,6 +111,7 @@ export const GamesPage: React.FC = () => {
     if (!f) return;
     setError(null);
     setFile(f);
+    setCrop(null);
     const url = track(URL.createObjectURL(f));
     const img = new Image();
     img.onload = () => setPreview({ url, w: img.naturalWidth, h: img.naturalHeight });
@@ -115,12 +123,14 @@ export const GamesPage: React.FC = () => {
     img.src = url;
   };
 
+  const rows = preview ? rowsFor(cols, shape, preview.w, preview.h) : cols;
+
   const startSolo = async (round = 0) => {
     if (!file) return;
     setBusy('solo');
     setError(null);
     try {
-      const { url, rows } = await cropToBoard(file, cols);
+      const { url } = await cropToBoard(file, cols, rows, crop);
       setGame({ mode: 'solo', url: track(url), cut: makeCut(cols, rows), pieces: scatter(cols, rows), round });
     } catch {
       setError('Could not cut that photo. Try a different one.');
@@ -134,7 +144,7 @@ export const GamesPage: React.FC = () => {
     setBusy('together');
     setError(null);
     try {
-      const { url, blob, rows } = await cropToBoard(file, cols);
+      const { url, blob } = await cropToBoard(file, cols, rows, crop);
       const cut = makeCut(cols, rows);
       const pieces = scatter(cols, rows);
       const image = await uploadBlob(blob, `games/${crypto.randomUUID()}.jpg`);
@@ -148,12 +158,24 @@ export const GamesPage: React.FC = () => {
     }
   };
 
+  /** Anyone signed in who opens this lands in the puzzle you're both in. */
+  const copyLink = async () => {
+    const link = `${location.origin}/games`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Send them this link:', link);
+    }
+  };
+
   /** Back to the start screen. Leaving a puzzle you're both in takes it from them too. */
   const startOver = async () => {
     if (game?.mode === 'together') {
       const ok = await confirm({
         title: 'Start a different puzzle?',
-        body: `This one is gone for ${partner ? 'both of you' : 'them'} too.`,
+        body: `This one is gone for ${room.partner?.name ?? 'them'} too.`,
         confirmLabel: 'Start over',
         danger: true,
       });
@@ -161,6 +183,11 @@ export const GamesPage: React.FC = () => {
     }
     setGame(null);
   };
+
+  const chip = (on: boolean) =>
+    `px-4 py-2 font-mono text-[11px] tracking-[0.15em] cursor-pointer border ${
+      on ? 'bg-ink text-white border-ink' : 'bg-white border-ink/25 hover:border-ink'
+    }`;
 
   return (
     <div className="relative min-h-dvh bg-paper text-ink selection:bg-brand-cyan selection:text-black">
@@ -184,6 +211,21 @@ export const GamesPage: React.FC = () => {
           </button>
           <span>GAMES // JIGSAW{game?.mode === 'together' ? ' // TOGETHER' : ''}</span>
         </header>
+
+        <div className="flex items-center justify-between mt-3 font-mono text-[11px] tracking-[0.15em]">
+          <span className={room.partner ? 'text-emerald-700' : 'text-ink/50'}>
+            {room.partner ? `● ${room.partner.name.toUpperCase()} IS HERE` : '○ NOT HERE'}
+          </span>
+          {game?.mode === 'together' && (
+            <button
+              type="button"
+              onClick={copyLink}
+              className="underline underline-offset-4 decoration-ink/40 hover:decoration-ink cursor-pointer"
+            >
+              {copied ? 'LINK COPIED' : 'COPY JOIN LINK'}
+            </button>
+          )}
+        </div>
 
         {loading ? (
           <p className="mt-10 font-mono text-[11px] tracking-[0.2em] text-ink/60">LOADING //</p>
@@ -217,37 +259,64 @@ export const GamesPage: React.FC = () => {
               }}
             />
 
-            <button
-              type="button"
-              onClick={() => picker.current?.click()}
-              className="mt-6 block w-full bg-white border-l-4 border-brand-purple shadow-[4px_4px_0_rgba(17,17,20,0.12)] hover:shadow-[6px_6px_0_rgba(97,0,216,0.35)] cursor-pointer overflow-hidden text-left"
-            >
-              {preview ? (
-                <img src={preview.url} alt="Your chosen photo" className="w-full max-h-72 object-cover" />
-              ) : (
-                <span className="block p-8 font-mono text-[11px] tracking-[0.2em] text-ink/60">
-                  CHOOSE A PHOTO //
-                </span>
-              )}
-            </button>
-            {preview && (
-              <p className="font-mono text-[11px] tracking-[0.15em] text-ink/60 mt-2">TAP THE PHOTO TO CHANGE IT</p>
+            {preview ? (
+              <>
+                <fieldset className="mt-6">
+                  <legend className="font-mono text-[11px] tracking-[0.2em] text-ink/60 mb-2">SHAPE</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {SHAPES.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        aria-pressed={shape === s.id}
+                        onClick={() => {
+                          setShape(s.id);
+                          setCrop(null);
+                        }}
+                        className={chip(shape === s.id)}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div className="mt-5">
+                  <CropFrame photo={preview} aspect={cols / rows} crop={crop} onChange={setCrop} />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => picker.current?.click()}
+                  className="mt-3 font-mono text-[11px] tracking-[0.15em] underline underline-offset-4 decoration-ink/40 hover:decoration-ink cursor-pointer"
+                >
+                  CHANGE PHOTO
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => picker.current?.click()}
+                className="mt-6 block w-full bg-white border-l-4 border-brand-purple shadow-[4px_4px_0_rgba(17,17,20,0.12)] hover:shadow-[6px_6px_0_rgba(97,0,216,0.35)] cursor-pointer text-left"
+              >
+                <span className="block p-8 font-mono text-[11px] tracking-[0.2em] text-ink/60">CHOOSE A PHOTO //</span>
+              </button>
             )}
 
             <fieldset className="mt-6">
               <legend className="font-mono text-[11px] tracking-[0.2em] text-ink/60 mb-2">SIZE</legend>
               <div className="flex flex-wrap gap-2">
                 {SIZES.map((n) => {
-                  const pieces = preview ? n * rowsFor(n, preview.w, preview.h) : null;
+                  const pieces = preview ? n * rowsFor(n, shape, preview.w, preview.h) : null;
                   return (
                     <button
                       key={n}
                       type="button"
                       aria-pressed={cols === n}
-                      onClick={() => setCols(n)}
-                      className={`px-4 py-2 font-mono text-[11px] tracking-[0.15em] cursor-pointer border ${
-                        cols === n ? 'bg-ink text-white border-ink' : 'bg-white border-ink/25 hover:border-ink'
-                      }`}
+                      onClick={() => {
+                        setCols(n);
+                        setCrop(null);
+                      }}
+                      className={chip(cols === n)}
                     >
                       {pieces ? `${pieces} PIECES` : `${n} WIDE`}
                     </button>

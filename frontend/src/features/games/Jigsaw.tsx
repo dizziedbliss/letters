@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { JigsawGame } from '../../utils/api';
 import type { LiveStatus } from '../../lib/live';
-import { PAD, TRAY, piecePath, type Cut, type PieceDto } from './jigsaw';
+import { PAD, trayFor, piecePath, type Cut, type PieceDto } from './jigsaw';
 import type { JigsawEvent } from './useJigsawRoom';
 
 interface PieceState extends PieceDto {
@@ -161,11 +161,12 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [coop]);
 
+  const tray = trayFor(cols, rows);
   // One cell, in px: as big as fits both the width and what's left of the screen.
-  const cell = Math.max(24, Math.floor(Math.min(width / (cols + 0.8), (vh - 150) / (rows + TRAY + 0.6), 120)));
+  const cell = Math.max(24, Math.floor(Math.min(width / (cols + 0.8), (vh - 150) / (rows + tray + 0.6), 120)));
   const bx = (width - cols * cell) / 2;
   const by = 0.3 * cell;
-  const areaH = (rows + TRAY + 0.6) * cell;
+  const areaH = (rows + tray + 0.6) * cell;
   const xMin = -bx / cell;
   const xMax = (width - bx) / cell - 1;
   const yMax = areaH / cell - 0.3 - 1;
@@ -242,19 +243,11 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       >
         {width > 0 && (
           <>
-            {/* the board: a faint ghost of the picture, so you can see where things go */}
+            {/* the board: an empty frame, no hint of the picture */}
             <div
               aria-hidden="true"
               className="absolute border-2 border-dashed border-ink/25 bg-white"
-              style={{
-                left: bx,
-                top: by,
-                width: cols * cell,
-                height: rows * cell,
-                backgroundImage: `url(${url})`,
-                backgroundSize: '100% 100%',
-                opacity: 0.22,
-              }}
+              style={{ left: bx, top: by, width: cols * cell, height: rows * cell }}
             />
 
             {pieces.map((p) => {

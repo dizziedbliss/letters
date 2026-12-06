@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { syncTimezone } from '../../utils/api';
 import { refreshPush } from '../../lib/push';
+import { AFTER_LOGIN } from '../../utils/afterLogin';
 
 /** Gate a route on a live Supabase session (either of the two accounts). */
 export const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   const [state, setState] = useState<'checking' | 'ok' | 'denied'>('checking');
+  const here = useLocation();
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -23,7 +25,15 @@ export const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ chi
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  if (state === 'denied') return <Navigate to="/" replace />;
+  if (state === 'denied') {
+    // A link opened while signed out: remember it, so entering the site lands there (see App)
+    try {
+      sessionStorage.setItem(AFTER_LOGIN, here.pathname + here.search);
+    } catch {
+      // private mode: she just lands on the hub
+    }
+    return <Navigate to="/" replace />;
+  }
   if (state === 'checking') return <div className="min-h-dvh bg-[#151515]" />;
   return children;
 };

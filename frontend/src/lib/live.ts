@@ -49,8 +49,14 @@ function joinDemoRoom(topic: string, handlers: Handlers, onStatus: (s: LiveStatu
   const bc = new BroadcastChannel(`demo-${topic}`);
   bc.onmessage = (e: MessageEvent<{ event: string; payload: Record<string, unknown> }>) => handlers[e.data.event]?.(e.data.payload);
   queueMicrotask(() => onStatus('live'));
+  let closed = false;
   return {
-    send: (event, payload) => bc.postMessage({ event, payload }),
-    leave: () => bc.close(),
+    send: (event, payload) => {
+      if (!closed) bc.postMessage({ event, payload });
+    },
+    leave: () => {
+      closed = true;
+      bc.close();
+    },
   };
 }
