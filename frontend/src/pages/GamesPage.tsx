@@ -24,6 +24,7 @@ export const GamesPage: React.FC = () => {
   const { confirm, dialog } = useConfirm();
   const [name, setName] = useState<string | null>(null);
   const room = useJigsawRoom(true, name);
+  const { send: roomSend, listen: roomListen } = room;
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<{ url: string; w: number; h: number } | null>(null);
   const [cols, setCols] = useState<(typeof SIZES)[number]>(4);
@@ -85,19 +86,19 @@ export const GamesPage: React.FC = () => {
   // The other person started a new puzzle: jump in (unless you're deep in a solo one)
   useEffect(
     () =>
-      room.listen((e) => {
+      roomListen((e) => {
         if (e.type !== 'fresh' || alone) return;
         jigsawApi.current().then((g) => openSaved(g, gameId)).catch(() => {});
       }),
-    [room, alone, gameId, openSaved],
+    [roomListen, alone, gameId, openSaved],
   );
 
   const coop = useMemo<CoopLink | undefined>(() => {
     if (!gameId) return undefined;
     return {
       gameId,
-      send: room.send,
-      listen: room.listen,
+      send: roomSend,
+      listen: roomListen,
       save: (piece, x, y, placed) => jigsawApi.move(gameId, piece, x, y, placed),
       refetch: async () => {
         const g = await jigsawApi.current();
@@ -105,7 +106,7 @@ export const GamesPage: React.FC = () => {
         return g;
       },
     };
-  }, [gameId, room, openSaved]);
+  }, [gameId, roomSend, roomListen, openSaved]);
 
   const choose = (f: File | undefined) => {
     if (!f) return;
@@ -175,7 +176,7 @@ export const GamesPage: React.FC = () => {
     if (game?.mode === 'together') {
       const ok = await confirm({
         title: 'Start a different puzzle?',
-        body: `This one is gone for ${room.partner?.name ?? 'them'} too.`,
+        body: `${room.partner?.name ?? 'They'} may still be playing it. It stays saved until one of you starts a new together puzzle.`,
         confirmLabel: 'Start over',
         danger: true,
       });
@@ -282,7 +283,7 @@ export const GamesPage: React.FC = () => {
                 </fieldset>
 
                 <div className="mt-5">
-                  <CropFrame photo={preview} aspect={cols / rows} crop={crop} onChange={setCrop} />
+                  <CropFrame photo={preview} cols={cols} rows={rows} aspect={cols / rows} crop={crop} onChange={setCrop} />
                 </div>
                 <button
                   type="button"

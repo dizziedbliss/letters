@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { JigsawGame } from '../../utils/api';
 import type { LiveStatus } from '../../lib/live';
 import { PAD, trayFor, piecePath, type Cut, type PieceDto } from './jigsaw';
@@ -140,26 +140,31 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       off();
       timers.forEach((t) => window.clearTimeout(t));
       timers.clear();
+      setHeld(new Set()); // their release timers are gone, so don't leave anything locked
     };
+  }, [coop]);
+
+  // Take the saved state as the truth (except the piece in our hand)
+  const syncFromServer = useCallback(() => {
+    coop
+      ?.refetch()
+      .then((g) => {
+        if (!g || g.id !== coop.gameId) return;
+        const mine = drag.current?.id;
+        setPieces((ps) => ps.map((p) => (p.id === mine || !g.pieces[p.id] ? p : { ...p, ...g.pieces[p.id], z: g.pieces[p.id].placed ? 1 : p.z })));
+      })
+      .catch(() => {});
   }, [coop]);
 
   // Coming back to the tab: catch up on anything missed while the phone slept
   useEffect(() => {
     if (!coop) return;
     const onVisible = () => {
-      if (document.visibilityState !== 'visible') return;
-      coop
-        .refetch()
-        .then((g) => {
-          if (!g || g.id !== coop.gameId) return;
-          const mine = drag.current?.id;
-          setPieces((ps) => ps.map((p) => (p.id === mine || !g.pieces[p.id] ? p : { ...p, ...g.pieces[p.id], z: g.pieces[p.id].placed ? 1 : p.z })));
-        })
-        .catch(() => {});
+      if (document.visibilityState === 'visible') syncFromServer();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [coop]);
+  }, [coop, syncFromServer]);
 
   const tray = trayFor(cols, rows);
   // One cell, in px: as big as fits both the width and what's left of the screen.
@@ -167,9 +172,10 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
   const bx = (width - cols * cell) / 2;
   const by = 0.3 * cell;
   const areaH = (rows + tray + 0.6) * cell;
-  const xMin = -bx / cell;
-  const xMax = (width - bx) / cell - 1;
-  const yMax = areaH / cell - 0.3 - 1;
+  // never past what the server accepts (see move_piece), or the drop would not be saved
+  const xMin = Math.max(-bx / cell, -3.9);
+  const xMax = Math.min((width - bx) / cell - 1, 13.9);
+  const yMax = Math.min(areaH / cell - 0.3 - 1, 15.9);
 
   const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
@@ -215,10 +221,8 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
     setPieces((ps) => ps.map((q) => (q.id === d.id ? { ...q, x, y, placed, z: placed ? 1 : q.z } : q)));
     if (coop) {
       coop.send({ type: 'drop', piece: d.id, x, y, placed });
-      coop.save(d.id, x, y, placed).catch(() => {
-        // didn't save: pull the saved state back so what we see is what's real
-        coop.refetch().catch(() => {});
-      });
+      // didn't save: pull the saved state back so what we see is what's real
+      coop.save(d.id, x, y, placed).catch(syncFromServer);
     }
   };
 

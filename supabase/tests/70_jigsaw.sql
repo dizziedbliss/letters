@@ -11,7 +11,7 @@ select set_config('request.jwt.claim.sub', :'her', false) \gset
 select start_jigsaw(2, 2, '{"h":[[1],[-1]],"v":[[1,-1]]}', 'games/x.jpg',
   '[{"row":0,"col":0,"x":3,"y":3,"placed":false},{"row":0,"col":1,"x":4,"y":3,"placed":false},
     {"row":1,"col":0,"x":3,"y":4,"placed":false},{"row":1,"col":1,"x":4,"y":4,"placed":false}]') as id \gset
-select jsonb_array_length(get_jigsaw() -> 'pieces') as pieces, get_jigsaw() -> 'duration_ms' as duration;
+select jsonb_array_length(get_jigsaw() -> 'pieces') as pieces, get_jigsaw() ->> 'duration_ms' as duration;
 
 \echo '--- 1b. Max got a game notification (expect 1 row, to Max, url /games)'
 reset role;
@@ -45,9 +45,9 @@ select get_jigsaw();
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'her', false) \gset
 select move_piece(:'id', 1, 1, 0, true), move_piece(:'id', 2, 0, 1, true);
-select get_jigsaw() -> 'duration_ms' is null as still_running;
+select get_jigsaw() ->> 'duration_ms' is null as still_running;
 select move_piece(:'id', 3, 1.1, 0.9, true);
-select get_jigsaw() -> 'duration_ms' is not null as finished;
+select get_jigsaw() ->> 'duration_ms' is not null as finished;
 
 \echo '--- 7. a finished puzzle ignores moves (expect no error, no change)'
 select move_piece(:'id', 3, 5, 5, false);

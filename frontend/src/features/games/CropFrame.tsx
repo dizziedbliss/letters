@@ -5,12 +5,14 @@ interface CropFrameProps {
   photo: { url: string; w: number; h: number };
   /** Frame shape: width / height. */
   aspect: number;
+  cols: number;
+  rows: number;
   crop: Crop | null;
   onChange: (c: Crop) => void;
 }
 
 /** Shows the part of the photo that will become the puzzle. Drag to move it, slider to zoom. */
-export const CropFrame: React.FC<CropFrameProps> = ({ photo, aspect, crop, onChange }) => {
+export const CropFrame: React.FC<CropFrameProps> = ({ photo, aspect, cols, rows, crop, onChange }) => {
   const { w, h, url } = photo;
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -71,7 +73,7 @@ export const CropFrame: React.FC<CropFrameProps> = ({ photo, aspect, crop, onCha
           style={{
             backgroundImage:
               'linear-gradient(rgba(255,255,255,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.35) 1px, transparent 1px)',
-            backgroundSize: '33.333% 33.333%',
+            backgroundSize: `${100 / cols}% ${100 / rows}%`,
           }}
         />
       </div>
