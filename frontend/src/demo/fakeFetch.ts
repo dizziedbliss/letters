@@ -262,6 +262,14 @@ function rpc(name: string, args: Row, me: string | null): Response {
       duration_ms: g.finishedAt ? g.finishedAt - g.startedAt : null,
     });
   }
+  // one demo account, so every piece counts as yours
+  if (name === 'get_jigsaw_stats') {
+    const n = readJigsaw()?.pieces.filter((p) => p.placed).length ?? 0;
+    return json({
+      people: n ? [{ mine: true, name: 'You', here: n, total: n, days: 1 }] : [],
+      run: n ? { mine: true, count: n } : null,
+    });
+  }
   if (name === 'start_jigsaw') {
     const id = crypto.randomUUID();
     writeJigsaw({

@@ -17,11 +17,18 @@ export interface Cut {
 export const PAD = 0.3;
 
 /** Loose pieces are laid out on a loose grid this many cells apart, then nudged and shuffled. */
-const SLOT = 0.9;
-const perRow = (cols: number) => Math.floor((cols - 0.3) / SLOT) + 1;
+const slotFor = (n: number) => (isBig(n) ? 1.5 : 0.9); // big ones leave gaps, to scroll by
+/** How far the loose pieces spread past each side of the board, in cells (big ones only, or the pile gets endless). */
+export const sideFor = (cols: number, rows: number) => (isBig(cols * rows) ? cols * 0.75 : 0);
+const spreadFor = (cols: number, rows: number) => cols + 2 * sideFor(cols, rows) - 0.3;
+const perRow = (cols: number, rows: number) => Math.floor(spreadFor(cols, rows) / slotFor(cols * rows)) + 1;
+
+/** Too many pieces to fit on one screen: the board scrolls and zooms. */
+export const isBig = (pieces: number) => pieces > 64;
 
 /** Height of the pile area under the board, in cells: enough for every piece to have its own spot. */
-export const trayFor = (cols: number, rows: number) => Math.ceil((cols * rows) / perRow(cols)) * SLOT + 0.7;
+export const trayFor = (cols: number, rows: number) =>
+  Math.ceil((cols * rows) / perRow(cols, rows)) * slotFor(cols * rows) + 0.7;
 
 /** One piece as saved and shared: where it sits, in cells from the board's top-left. */
 export interface PieceDto {
@@ -41,7 +48,7 @@ export type CutDto = Pick<Cut, 'h' | 'v'>;
  */
 export function scatter(cols: number, rows: number): PieceDto[] {
   const n = cols * rows;
-  const per = perRow(cols);
+  const per = perRow(cols, rows);
   const slots = Array.from({ length: n }, (_, i) => i);
   for (let i = n - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -53,8 +60,8 @@ export function scatter(cols: number, rows: number): PieceDto[] {
     return {
       row: Math.floor(id / cols),
       col: id % cols,
-      x: -0.3 + (slot % per) * ((cols - 0.3) / Math.max(1, per - 1)) + jitter(),
-      y: rows + 0.5 + Math.floor(slot / per) * SLOT + jitter(),
+      x: -0.3 - sideFor(cols, rows) + (slot % per) * (spreadFor(cols, rows) / Math.max(1, per - 1)) + jitter(),
+      y: rows + 0.5 + Math.floor(slot / per) * slotFor(n) + jitter(),
       placed: false,
     };
   });
@@ -139,11 +146,20 @@ export const SHAPES: { id: Shape; label: string }[] = [
   { id: 'wide', label: 'WIDE' },
 ];
 
-/** Rows for a puzzle `cols` wide, in the chosen shape (the photo's own shape for 'photo'). */
-export function rowsFor(cols: number, shape: Shape, w: number, h: number): number {
+/** Small sizes are "this many pieces wide"; big ones are "about this many pieces". */
+export const SIZES = [3, 4, 5, 6, 100, 200, 500, 1000] as const;
+export type Size = (typeof SIZES)[number];
+
+export function gridFor(size: Size, shape: Shape, w: number, h: number): { cols: number; rows: number } {
   const ratio = shape === 'square' ? 1 : shape === 'portrait' ? 3 / 4 : shape === 'wide' ? 4 / 3 : w / h; // width / height
-  return Math.min(8, Math.max(2, Math.round(cols / ratio)));
+  const big = size > 8;
+  const within = (n: number) => Math.min(big ? 50 : 8, Math.max(2, Math.round(n)));
+  const cols = big ? within(Math.sqrt(size * ratio)) : size;
+  return { cols, rows: within(big ? size / cols : cols / ratio) };
 }
+
+/** Photo pixels each piece should get to still look sharp. */
+export const SHARP_PX = 80;
 
 /** The part of the photo (w x h px) a frame of this width/height ratio shows. */
 export function cropRect(w: number, h: number, aspect: number, crop: Crop | null) {
@@ -165,7 +181,9 @@ export async function cropToBoard(file: Blob, cols: number, rows: number, crop: 
   const bmp = await createImageBitmap(file); // applies the photo's rotation (EXIF) for us
   try {
     const { sx, sy, sw, sh } = cropRect(bmp.width, bmp.height, cols / rows, crop);
-    const outW = Math.min(1600, Math.round(sw));
+    // up to 100px a piece, so big puzzles stay sharp; longest side 3200 (phones struggle past that)
+    const want = Math.max(1600, cols * 100, rows * 100);
+    const outW = Math.round(Math.min(sw, (want > 3200 ? 3200 : want) * Math.min(1, cols / rows)));
     const outH = Math.round((outW * rows) / cols);
     const canvas = document.createElement('canvas');
     canvas.width = outW;
