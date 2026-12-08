@@ -9,8 +9,8 @@ interface Options {
   h: number;
   /** Smallest scale: the whole table on screen. */
   min: number;
-  /** Scale to open at. */
-  initial: number;
+  /** The box has been measured: centre the table in it. */
+  ready: boolean;
   /** A second finger landed: let go of whatever the first one picked up. */
   onPinch: () => void;
 }
@@ -20,10 +20,10 @@ interface Options {
  * pointer or fingers still. One finger pans natively; a mouse drags the empty table.
  * The content is scaled with a CSS transform, so zooming redraws nothing.
  */
-export function useZoomPan({ w, h, min, initial, onPinch }: Options) {
+export function useZoomPan({ w, h, min, ready, onPinch }: Options) {
   const view = useRef<HTMLDivElement>(null); // the scrolling box
   const [chosen, setChosen] = useState<number | null>(null);
-  const scale = clamp(chosen ?? initial, min, MAX);
+  const scale = clamp(chosen ?? min, min, MAX);
   const now = useRef({ scale, min, w, h, onPinch });
   /** The table point that must end up at (fx, fy) in the box after the next scale is drawn. */
   const anchor = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null);
@@ -38,11 +38,9 @@ export function useZoomPan({ w, h, min, initial, onPinch }: Options) {
       const fx = clientX === undefined ? el.clientWidth / 2 : clientX - r.left;
       const fy = clientY === undefined ? el.clientHeight / 2 : clientY - r.top;
       const next = clamp(c.scale * factor, c.min, MAX);
-      // where that point is on the table, allowing for the margins that centre a small table
-      const left = Math.max(0, (el.clientWidth - c.w * c.scale) / 2);
-      const top = Math.max(0, (el.clientHeight - c.h * c.scale) / 2);
-      const x = (el.scrollLeft + fx - dx - left) / c.scale;
-      const y = (el.scrollTop + fy - dy - top) / c.scale;
+      // where that point is on the table (there's half a box of spare room on every side)
+      const x = (el.scrollLeft + fx - dx - el.clientWidth / 2) / c.scale;
+      const y = (el.scrollTop + fy - dy - el.clientHeight / 2) / c.scale;
       anchor.current = { x, y, fx, fy };
       c.scale = next;
       setChosen(next);
@@ -56,10 +54,22 @@ export function useZoomPan({ w, h, min, initial, onPinch }: Options) {
     const a = anchor.current;
     anchor.current = null;
     if (!el || !a) return;
-    const left = Math.max(0, (el.clientWidth - w * scale) / 2);
-    el.scrollLeft = a.x * scale + left - a.fx;
-    el.scrollTop = a.y * scale + Math.max(0, (el.clientHeight - h * scale) / 2) - a.fy;
+    el.scrollLeft = a.x * scale + el.clientWidth / 2 - a.fx;
+    el.scrollTop = a.y * scale + el.clientHeight / 2 - a.fy;
   });
+
+  /** Put the middle of the table in the middle of the box, at scale `s`. */
+  const centre = useCallback((s: number) => {
+    const el = view.current;
+    if (el) el.scrollTo((now.current.w * s) / 2, (now.current.h * s) / 2);
+  }, []);
+
+  const centred = useRef(false);
+  useLayoutEffect(() => {
+    if (!ready || centred.current) return;
+    centred.current = true;
+    centre(min);
+  }, [ready, min, centre]);
 
   // These need { passive: false } to stop the browser doing its own zoom, so no React props
   useEffect(() => {
@@ -108,7 +118,15 @@ export function useZoomPan({ w, h, min, initial, onPinch }: Options) {
   }, [zoom]);
 
   /** Back to the whole table. */
-  const fit = useCallback(() => setChosen(now.current.min), []);
+  const fit = useCallback(() => {
+    const el = view.current;
+    if (!el) return;
+    const c = now.current;
+    anchor.current = { x: c.w / 2, y: c.h / 2, fx: el.clientWidth / 2, fy: el.clientHeight / 2 };
+    c.scale = c.min;
+    setChosen(c.min);
+    centre(c.min); // in case it was already at that scale, and nothing redraws
+  }, [centre]);
 
   return { view, scale, zoom, fit };
 }

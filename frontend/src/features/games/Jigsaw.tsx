@@ -170,12 +170,12 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
 
   const boxH = Math.max(320, vh - (coop ? 235 : 170)); // the rest of the screen
   const whole = width ? Math.min(width / areaW, boxH / areaH, 160 / CELL) : 1; // everything on screen
-  // opens showing the whole table; zoom in from there
+  // opens showing the whole table; zoom and drag from there
   const { view: viewRef, scale, zoom, fit } = useZoomPan({
     w: areaW,
     h: areaH,
     min: whole,
-    initial: whole,
+    ready: width > 0,
     onPinch: () => cancelDrag(),
   });
 
@@ -468,20 +468,22 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       <div
         ref={viewRef}
         onScroll={follow}
-        className="flex w-full overflow-auto overscroll-contain border border-ink/15"
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onDoubleClick={(e) => {
+          if (!(e.target as HTMLElement).closest('[data-piece]')) zoom(2.5, e.clientX, e.clientY);
+        }}
+        className="w-full overflow-auto overscroll-contain border border-ink/15 cursor-grab active:cursor-grabbing [scrollbar-width:none]"
         style={{ height: boxH, touchAction: 'pan-x pan-y' }}
       >
+        {/* half a box of spare room all round, so the table can be dragged anywhere at any zoom */}
+        <div style={{ width: 'max-content', padding: `${boxH / 2}px ${width / 2}px` }}>
         {/* takes up the scaled size, so the box knows how far it can scroll */}
-        <div className="m-auto shrink-0 overflow-clip" style={{ width: areaW * scale, height: areaH * scale }}>
+        <div className="overflow-clip" style={{ width: areaW * scale, height: areaH * scale }}>
           <div
             ref={areaRef}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
-            onDoubleClick={(e) => {
-              if (!(e.target as HTMLElement).closest('[data-piece]')) zoom(2.5, e.clientX, e.clientY);
-            }}
             className="relative select-none"
             style={{ width: areaW, height: areaH, transform: `scale(${scale})`, transformOrigin: '0 0' }}
           >
@@ -540,6 +542,7 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
             </>
           )}
           </div>
+        </div>
         </div>
       </div>
 
