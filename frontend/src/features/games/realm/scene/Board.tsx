@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Outlines } from '@react-three/drei';
 import { TILES, placeOf } from '../board';
@@ -7,6 +8,51 @@ import type { Holding } from '../game';
 import { TILE_H } from './spot';
 import { fontsReady, tileTexture } from './textures';
 import { INK, ramp } from './toon';
+
+/** All forty squares as one block of stone, so they cost one draw (and one outline) instead of eighty. */
+function slabs() {
+  const parts = TILES.map((t) => {
+    const p = placeOf(t.i);
+    return new THREE.BoxGeometry(p.w - 0.04, TILE_H, p.d - 0.04).rotateY(p.rotY).translate(p.x, TILE_H / 2, p.z);
+  });
+  const all = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  return all;
+}
+
+const COLS = 8;
+const SLOT_W = 256;
+const SLOT_H = 416; // a side square's face is the tallest
+
+/** Every face painted onto one sheet, and one mesh of forty quads that each show their own patch. */
+function faces() {
+  const sheet = document.createElement('canvas');
+  sheet.width = COLS * SLOT_W;
+  sheet.height = Math.ceil(TILES.length / COLS) * SLOT_H;
+  const ctx = sheet.getContext('2d')!;
+  const parts = TILES.map((t) => {
+    const p = placeOf(t.i);
+    const face = tileTexture(t);
+    const img = face.image as HTMLCanvasElement;
+    const x = (t.i % COLS) * SLOT_W;
+    const y = Math.floor(t.i / COLS) * SLOT_H;
+    const h = Math.min(img.height, SLOT_H);
+    ctx.drawImage(img, x, y, SLOT_W, h);
+    face.dispose();
+    const quad = new THREE.PlaneGeometry(p.w - 0.08, p.d - 0.08);
+    const uv = quad.getAttribute('uv') as THREE.BufferAttribute;
+    for (let k = 0; k < uv.count; k++) {
+      uv.setXY(k, (x + uv.getX(k) * SLOT_W) / sheet.width, 1 - (y + (1 - uv.getY(k)) * h) / sheet.height);
+    }
+    return quad.rotateX(-Math.PI / 2).rotateY(p.rotY).translate(p.x, TILE_H + 0.002, p.z);
+  });
+  const geometry = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  const map = new THREE.CanvasTexture(sheet);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return { geometry, map };
+}
 
 /** The forty squares. A tap (not a drag) on one opens its card. */
 export function Board({ holdings, colors, onTap }: {
@@ -23,35 +69,40 @@ export function Board({ holdings, colors, onTap }: {
     };
   }, []);
 
-  const textures = useMemo(() => (ready ? TILES.map(tileTexture) : null), [ready]);
-  useEffect(() => () => textures?.forEach((t) => t.dispose()), [textures]);
+  const stone = useMemo(() => slabs(), []);
+  const face = useMemo(() => (ready ? faces() : null), [ready]);
+  useEffect(() => () => stone.dispose(), [stone]);
+  useEffect(
+    () => () => {
+      face?.geometry.dispose();
+      face?.map.dispose();
+    },
+    [face],
+  );
 
-  const tap = (i: number) => (e: ThreeEvent<MouseEvent>) => {
+  const tap = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    if (e.delta > 8) return; // that was a drag of the camera
-    onTap(i);
+    if (e.delta > 8 || e.faceIndex == null) return; // that was a drag of the camera
+    onTap(Math.floor(e.faceIndex / 12)); // twelve triangles to a box
   };
 
   return (
     <group>
-      {TILES.map((t) => {
-        const p = placeOf(t.i);
-        const h = holdings[t.i];
+      <mesh geometry={stone} onClick={tap}>
+        <meshToonMaterial color="#4a4590" gradientMap={ramp} />
+        <Outlines thickness={0.03} color={INK} />
+      </mesh>
+      {face && (
+        <mesh geometry={face.geometry}>
+          {/* unlit, so the face reads flat like a drawing and the text stays sharp */}
+          <meshBasicMaterial map={face.map} />
+        </mesh>
+      )}
+      {Object.entries(holdings).map(([i, h]) => {
+        const p = placeOf(Number(i));
         return (
-          <group key={t.i} position={[p.x, 0, p.z]} rotation={[0, p.rotY, 0]}>
-            <mesh position={[0, TILE_H / 2, 0]} onClick={tap(t.i)}>
-              <boxGeometry args={[p.w - 0.04, TILE_H, p.d - 0.04]} />
-              <meshToonMaterial color="#4a4590" gradientMap={ramp} />
-              <Outlines thickness={0.03} color={INK} />
-            </mesh>
-            {textures && (
-              <mesh position={[0, TILE_H + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                <planeGeometry args={[p.w - 0.08, p.d - 0.08]} />
-                {/* unlit, so the face reads flat like a drawing and the text stays sharp */}
-                <meshBasicMaterial map={textures[t.i]} />
-              </mesh>
-            )}
-            {h && <Holdings towers={h.towers} color={colors[h.owner]} d={p.d} />}
+          <group key={i} position={[p.x, 0, p.z]} rotation={[0, p.rotY, 0]}>
+            <Holdings towers={h.towers} color={colors[h.owner]} d={p.d} />
           </group>
         );
       })}

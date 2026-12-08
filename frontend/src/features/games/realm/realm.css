@@ -98,11 +98,10 @@
 }
 .realm-link:disabled { opacity: 0.35; }
 
-/* Soft floating surface for menus and sheets: no border, just a blurred dark glass */
+/* Soft floating surface for menus and sheets: no border, just deep dark glass.
+   No backdrop blur: blurring a live 3D canvas makes phones stutter. */
 .realm-glass {
-  background: rgba(14, 12, 40, 0.82);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(14, 12, 40, 0.95);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
 
@@ -145,6 +144,7 @@
   to { opacity: 1; }
 }
 .realm-backdrop-in { animation: realm-backdrop-in 0.6s ease-out both; }
+.realm-shade-in { animation: realm-backdrop-in 0.15s ease-out both; }
 
 @keyframes realm-sheet-in {
   from { transform: translateY(100%); }
@@ -159,5 +159,38 @@
 .realm-fade-in { animation: realm-fade-in 0.35s ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .realm-float, .realm-pawn-pop, .realm-card-in, .realm-backdrop-in, .realm-sheet-in, .realm-fade-in { animation-duration: 0.01s; }
+  .realm-float, .realm-pawn-pop, .realm-card-in, .realm-backdrop-in, .realm-shade-in, .realm-sheet-in, .realm-fade-in { animation-duration: 0.01s; }
 }
+
+/* Gold sliders in the trade builder: a hairline with a thumb big enough for a thumb */
+.realm-range {
+  appearance: none;
+  background: transparent;
+  height: 32px;
+  touch-action: pan-y;
+}
+.realm-range::-webkit-slider-runnable-track { height: 2px; background: rgba(238, 234, 248, 0.3); }
+.realm-range::-moz-range-track { height: 2px; background: rgba(238, 234, 248, 0.3); }
+.realm-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: var(--realm-lilac);
+}
+.realm-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--realm-lilac); }
+
+/* The cards on the Games page: cut corners, a lift on hover, a press you can feel */
+.game-card {
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+  transition: transform 0.18s cubic-bezier(0.22, 0.8, 0.3, 1), filter 0.18s;
+}
+.game-card:hover { transform: translateY(-3px); filter: brightness(1.06); }
+.game-card:active { transform: scale(0.98); }
+.realm.game-card {
+  background:
+    radial-gradient(circle at calc(100% - 38px) 52px, rgba(232, 222, 255, 0.95) 0 21px, rgba(200, 170, 255, 0.28) 22px, rgba(160, 120, 255, 0.08) 56px, transparent 100px),
+    radial-gradient(ellipse 120% 90% at 50% 40%, #1d1650 0%, #0d0c2a 60%, #06061a 100%);
+}
+.realm-link:active { opacity: 0.55; }

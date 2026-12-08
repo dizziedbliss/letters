@@ -26,8 +26,8 @@ The upstream licence is kept in `LICENSE`. This is a copy that we own and change
 
 `../game.ts` is the only adapter. It runs engine commands, keeps the state from *before* a move to show
 while the dice and pawn animate, and turns the before/after difference into dungeon-master lines.
-Decisions that have no screen yet (auctions, debts, trades, bankruptcy) are answered by `steward()` there
-so a game can never stall; those screens belong to a later phase.
+The screens for auctions, debts, trades and building placement are in `../hud/Rules.tsx`. Ending the
+tale by counting the gold is the adapter's rule, not the engine's.
 
 ## Tests
 
@@ -37,7 +37,10 @@ the screen does and checks our board data against the engine's.
 
 ## Known limits
 
-- **No end condition but bankruptcy.** With every site owned, the 200 gp salary can outpace rent
-  indefinitely; bot games on some seeds never finish (all players solvent past 150k gp). Needs a rule
-  (turn limit, or wealth win) with the win screen.
-- Auction, trade, mortgage and bankruptcy have engine support but no UI yet.
+- **The engine ends a game only by bankruptcy.** With every site owned, the 200 gp salary can outpace
+  rent indefinitely. The app lets either player propose counting the gold; the richer one wins if the
+  other agrees.
+- **The rules run on the phones.** The database checks who may write and that the move isn't stale, not
+  that it was legal. Fine between two people who trust each other.
+- Accepting a trade keeps a mortgaged deed mortgaged (paying the 10% fee); there's no screen to redeem
+  it as part of the trade.
