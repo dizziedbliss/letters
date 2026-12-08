@@ -74,7 +74,7 @@ export function Dice({ roll, onSettled }: { roll: { a: number; b: number; id: nu
   useFrame((_, dt) => {
     const th = throws.current;
     if (!th) return;
-    clock.current += dt;
+    clock.current += Math.min(dt, 0.1); // the first frame after a rest reports the whole rest
     const t = Math.min(clock.current / DURATION, 1);
     const ease = 1 - (1 - t) ** 3;
     th.forEach((d, k) => {

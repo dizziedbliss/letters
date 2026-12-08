@@ -17,21 +17,34 @@ const LINES = {
   rent: ['{p} owes {o} {g} gp for trespassing on {t}.', 'Guards of {o} block the road at {t}. Toll: {g} gp.'],
   own: ['{p} rests on home soil at {t}.', 'Familiar banners. {p} is safe at {t}.'],
   tax: ['The crown’s collectors find {p}. {g} gp lighter.', 'A tithe of {g} gp, and the tax man doesn’t smile.'],
-  start: ['{p} passes the Crossroads Inn and pockets {g} gp of wages.'],
-  rest: ['{p} warms their hands at the campfire. Nothing stirs.'],
+  start: ['{p} passes the Crossroads Inn and pockets {g} gp of wages.', 'The innkeeper tosses {p} a purse: {g} gp.'],
+  rest: ['{p} warms their hands at the campfire. Nothing stirs.', 'A quiet night by the fire for {p}.', '{p} naps by the embers like a contented cat.'],
   seized: ['The Watch seizes {p}! Dragged down to the Dungeon in chains.', 'Halt! {p} is hauled to the Dungeon.'],
-  dungeonVisit: ['{p} peers through the dungeon bars. Just visiting.'],
-  dungeonStay: ['{p} rattles the bars. No doubles, no freedom.'],
+  dungeonVisit: ['{p} peers through the dungeon bars. Just visiting.', '{p} waves at the prisoners and strolls on.'],
+  dungeonStay: ['{p} rattles the bars. No doubles, no freedom.', 'The lock holds. {p} sighs in the straw.'],
   dungeonOut: ['The lock gives! {p} escapes the Dungeon.', '{p} slips the shackles and runs.'],
-  dungeonBail: ['{p} bribes the jailer with 50 gp and walks free.'],
+  dungeonBail: ['{p} bribes the jailer with 50 gp and walks free.', 'Coins change hands in the dark. {p} is out.'],
   build: ['Stone on stone: a tower rises over {t}.', 'Masons toil through the night. {t} grows a tower.'],
-  keep: ['A great keep crowns {t}. Rents will be ruinous.'],
+  keep: ['A great keep crowns {t}. Rents will be ruinous.', 'Banners snap over the new keep at {t}.'],
   turn: ['The torch passes to {p}.', 'All eyes on {p}.'],
-  broke: ['{p}’s coffers ring hollow…'],
+  broke: ['{p}’s coffers ring hollow…', 'The collectors circle. {p} must raise gold.'],
+  win: [
+    'The last candle gutters. The realm is {p}’s, every coin and cobblestone of it.',
+    'Raise your mugs: {p} wins the tale of Gold and Glory.',
+  ],
 } as const;
 
 export type LineKey = keyof typeof LINES;
-export const line = (key: LineKey, v: Record<string, string | number> = {}) => fill(pick(LINES[key]), v);
+
+// The same line twice running sounds like a stuck record, so remember what was said last.
+const lastSaid: Partial<Record<LineKey, string>> = {};
+export const line = (key: LineKey, v: Record<string, string | number> = {}) => {
+  const pool: readonly string[] = LINES[key];
+  const fresh = pool.length > 1 ? pool.filter((x) => x !== lastSaid[key]) : pool;
+  const said = pick(fresh);
+  lastSaid[key] = said;
+  return fill(said, v);
+};
 
 
 import { CardDeck, CardEffectKind } from './engine/types/game.enums';
@@ -78,4 +91,11 @@ export const BOUNTY_CARDS: DeckCard[] = [
   bounty('temple', 'Temple Tithe', 'The priests are persuasive. Pay 40 gp.', { kind: CardEffectKind.Pay, amount: 40 }),
   bounty('quest', 'Quest Reward', 'The village is very grateful. Gain 80 gp.', { kind: CardEffectKind.Collect, amount: 80 }),
   bounty('tab', 'Bard’s Tab', 'You promised to cover the next round. Pay your companion 25 gp.', { kind: CardEffectKind.PayEach, amount: 25 }),
+];
+
+/** The opening scene, read before the first throw. {a} and {b} are the two names. */
+export const INTRO = [
+  'Beyond the Crossroads Inn lies a realm with no ruler.',
+  '{a}, the Arcane Wizard. {b}, the Shadow Rogue. Both swear they saw it first.',
+  'Dice, deeds and debts will settle it. Watch for your name to glow.',
 ];

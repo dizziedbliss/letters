@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePageTransition } from '../components/transition/context';
 import { useConfirm } from '../components/common/useConfirm';
 import { Jigsaw, type CoopLink } from '../features/games/Jigsaw';
+import { JigsawCard, RealmCard } from '../features/games/GameCards';
 import { CropFrame } from '../features/games/CropFrame';
 import { useJigsawRoom } from '../features/games/useJigsawRoom';
 import {
@@ -16,7 +17,7 @@ type Playing =
   | { mode: 'solo'; url: string; cut: Cut; pieces: PieceDto[]; round: number }
   | { mode: 'together'; id: string; url: string; cut: Cut; pieces: PieceDto[]; elapsedMs: number };
 
-/** Games: a jigsaw from a photo on your device, alone or both of you at once. */
+/** Games: Gold & Glory, and a jigsaw from a photo on your device, alone or both of you at once. */
 export const GamesPage: React.FC = () => {
   const { go } = usePageTransition();
   const { confirm, dialog } = useConfirm();
@@ -217,7 +218,7 @@ export const GamesPage: React.FC = () => {
           >
             &larr; {game ? 'NEW PHOTO' : 'HOME'}
           </button>
-          <span>GAMES // JIGSAW{game?.mode === 'together' ? ' // TOGETHER' : ''}</span>
+          <span>GAMES{game ? ' // JIGSAW' : ''}{game?.mode === 'together' ? ' // TOGETHER' : ''}</span>
         </header>
 
         <div className="flex items-center justify-between mt-3 font-mono text-[11px] tracking-[0.15em]">
@@ -254,23 +255,10 @@ export const GamesPage: React.FC = () => {
           </div>
         ) : (
           <main className="mt-8" style={{ animation: 'fade-up 0.5s var(--ease-snap) both' }}>
-            <button
-              type="button"
-              onClick={() => go('/games/realm', { label: 'Gold & Glory', code: '04' })}
-              className="group w-full mb-10 text-left bg-[#0b0912] text-[#ece4d0] px-5 py-5 border border-ink cursor-pointer shadow-[6px_6px_0_rgba(17,17,20,0.85)] hover:-translate-y-0.5 transition-transform"
-            >
-              <span className="flex items-center gap-3 font-mono text-[10px] tracking-[0.2em] text-[#ff9a3c]">
-                NEW <span className="h-px flex-1 bg-current opacity-50" /> BOARD GAME FOR TWO
-              </span>
-              <span className="block font-display uppercase text-4xl leading-none mt-2">Gold &amp; Glory</span>
-              <span className="block font-body italic text-base mt-1.5 opacity-75">Dice, dungeons and deeds across a cursed realm.</span>
-              <span className="inline-block mt-4 font-mono text-[11px] tracking-[0.18em] border border-current px-3 py-2 group-hover:bg-[#ece4d0] group-hover:text-[#0b0912] transition-colors">
-                ENTER THE REALM &rarr;
-              </span>
-            </button>
-
-            <h1 className="font-display uppercase text-5xl leading-none">Jigsaw</h1>
-            <p className="font-body italic text-lg mt-2 text-ink/70">Pick a photo and we&rsquo;ll cut it up.</p>
+            <RealmCard onOpen={() => go('/games/realm', { label: 'Gold & Glory', code: '04' })} />
+            <div className="mt-4">
+              <JigsawCard onOpen={() => picker.current?.click()} chosen={!!preview} />
+            </div>
 
             <input
               ref={picker}
@@ -283,7 +271,7 @@ export const GamesPage: React.FC = () => {
               }}
             />
 
-            {preview ? (
+            {preview && (
               <>
                 <fieldset className="mt-6">
                   <legend className="font-mono text-[11px] tracking-[0.2em] text-ink/60 mb-2">SHAPE</legend>
@@ -308,22 +296,7 @@ export const GamesPage: React.FC = () => {
                 <div className="mt-5">
                   <CropFrame photo={preview} cols={cols} rows={rows} aspect={cols / rows} crop={crop} onChange={setCrop} />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => picker.current?.click()}
-                  className="mt-3 font-mono text-[11px] tracking-[0.15em] underline underline-offset-4 decoration-ink/40 hover:decoration-ink cursor-pointer"
-                >
-                  CHANGE PHOTO
-                </button>
               </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => picker.current?.click()}
-                className="mt-6 block w-full bg-white border-l-4 border-brand-purple shadow-[4px_4px_0_rgba(17,17,20,0.12)] hover:shadow-[6px_6px_0_rgba(97,0,216,0.35)] cursor-pointer text-left"
-              >
-                <span className="block p-8 font-mono text-[11px] tracking-[0.2em] text-ink/60">CHOOSE A PHOTO //</span>
-              </button>
             )}
 
             <fieldset className="mt-6">

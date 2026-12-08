@@ -567,3 +567,52 @@ export const jigsawApi = {
     return data as JigsawStats;
   },
 };
+
+// ---- Gold & Glory, the board game (0016) ------------------------------------------------
+
+export interface RealmChatDto {
+  id: number;
+  /** Which seat said it (0 or 1). */
+  seat: number;
+  text: string;
+  at: number;
+}
+
+export interface RealmTableDto<Doc> {
+  id: string;
+  version: number;
+  /** Which seat is yours. */
+  seat: number;
+  doc: Doc;
+  chat: RealmChatDto[];
+}
+
+export const realmApi = {
+  /** The two of you, wizard seat first (Max), whoever is asking. */
+  players: async (): Promise<{ id: string; name: string }[]> => {
+    const { data, error } = await supabase.from('profiles').select('id, display_name').order('id').limit(2);
+    if (error) throw error;
+    const people = (data ?? []).map((p) => ({ id: p.id as string, name: p.display_name as string }));
+    return people.sort((a, b) => Number(b.name.toLowerCase().startsWith('max')) - Number(a.name.toLowerCase().startsWith('max')));
+  },
+  current: async <Doc>(): Promise<RealmTableDto<Doc> | null> => {
+    const { data, error } = await supabase.rpc('get_realm');
+    if (error) throw error;
+    return (data as RealmTableDto<Doc> | null) ?? null;
+  },
+  start: async (players: string[], doc: unknown, replace: string | null): Promise<string> => {
+    const { data, error } = await supabase.rpc('start_realm', { p_players: players, p_doc: doc, p_replace: replace });
+    if (error) throw error;
+    return data as string;
+  },
+  /** The new version, or null when our picture was stale. */
+  move: async (game: string, version: number, doc: unknown): Promise<number | null> => {
+    const { data, error } = await supabase.rpc('move_realm', { p_game: game, p_version: version, p_doc: doc });
+    if (error) throw error;
+    return (data as number | null) ?? null;
+  },
+  say: async (game: string, body: string): Promise<void> => {
+    const { error } = await supabase.rpc('say_realm', { p_game: game, p_body: body });
+    if (error) throw error;
+  },
+};

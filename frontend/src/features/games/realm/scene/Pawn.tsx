@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useFrame, type ThreeElements } from '@react-three/fiber';
+import { useFrame, useThree, type ThreeElements } from '@react-three/fiber';
 import { Html, Outlines } from '@react-three/drei';
 import { Sticker } from '../art/Art';
 import * as THREE from 'three';
@@ -38,9 +38,13 @@ export function Pawn({ who, pos, path, color, reaction, onArrived, follow }: {
   });
 
   // Snap to the square when not hopping (start of game, sent to the Dungeon)
+  const invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
-    if (!anim.current && group.current) group.current.position.copy(spot(pos, who));
-  }, [pos, who]);
+    if (!anim.current && group.current) {
+      group.current.position.copy(spot(pos, who));
+      invalidate(); // the board only redraws when asked
+    }
+  }, [pos, who, invalidate]);
 
   useEffect(() => {
     if (!path.length || !group.current) return;
@@ -51,12 +55,8 @@ export function Pawn({ who, pos, path, color, reaction, onArrived, follow }: {
   useFrame((_, dt) => {
     const a = anim.current;
     const g = group.current;
-    if (!g) return;
-    if (!a) {
-      if (body.current) body.current.rotation.y += dt * 0.4; // idle turn
-      return;
-    }
-    a.t += dt / HOP;
+    if (!g || !a) return;
+    a.t += Math.min(dt, 0.1) / HOP;
     const to = spot(a.queue[0], who);
     const t = Math.min(a.t, 1);
     g.position.lerpVectors(a.from, to, t);
@@ -84,7 +84,8 @@ export function Pawn({ who, pos, path, color, reaction, onArrived, follow }: {
         <ringGeometry args={[0.2, 0.26, 32]} />
         <meshBasicMaterial color={color} transparent opacity={0.9} />
       </mesh>
-      <group ref={body}>
+      {/* the cat faces you */}
+      <group ref={body} rotation={[0, Math.PI / 4, 0]}>
         {who === 0 ? <Wizard color={color} /> : <Rogue color={color} />}
       </group>
       {reaction && (

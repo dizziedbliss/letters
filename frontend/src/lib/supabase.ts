@@ -11,4 +11,12 @@ if (!url || !key) {
 // The condition is a build-time constant, so production never includes the demo code.
 const demoFetch = import.meta.env.VITE_DEMO === '1' ? (await import('../demo/fakeFetch')).fakeFetch : undefined;
 
-export const supabase = createClient(url, key, demoFetch ? { global: { fetch: demoFetch } } : undefined);
+// Demo only: `?as=saumi` keeps this tab's sign-in apart, so two tabs can be the two of you.
+const tab = demoFetch ? (new URLSearchParams(location.search).get('as') ?? sessionStorage.getItem('demo-as')) : null;
+if (tab) sessionStorage.setItem('demo-as', tab);
+
+export const supabase = createClient(
+  url,
+  key,
+  demoFetch ? { global: { fetch: demoFetch }, auth: tab ? { storageKey: `demo-auth-${tab}` } : undefined } : undefined,
+);

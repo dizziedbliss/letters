@@ -109,7 +109,7 @@ export function SiteCard({ tile, state, children }: { tile: number; state: Realm
         {t.price && (
           <div className="mt-4 pt-3 border-t border-[var(--realm-ink)]/15 flex items-center justify-between realm-label text-[8px]">
             <span>{owner ? `Held by ${owner.name}` : 'Unclaimed'}</span>
-            <span>{h ? (h.towers === 5 ? 'A keep' : h.towers ? `${h.towers} tower${h.towers > 1 ? 's' : ''}` : 'Bare land') : `${t.price} gp`}</span>
+            <span>{h ? (h.mortgaged ? 'Mortgaged' : h.towers === 5 ? 'A keep' : h.towers ? `${h.towers} tower${h.towers > 1 ? 's' : ''}` : 'Bare land') : `${t.price} gp`}</span>
           </div>
         )}
         {children && <div className="mt-5 flex flex-col items-stretch gap-1">{children}</div>}
@@ -140,7 +140,7 @@ export function MiniCard({ tile, state }: { tile: number; state: RealmState }) {
   const h = state.holdings[tile];
   const color = t.realm ? REALMS[t.realm].color : t.kind === 'waystone' ? '#8c86b8' : '#8a5cf0';
   return (
-    <div className="realm-paper relative w-[84px] h-[112px] overflow-hidden rounded-[3px] shadow-[0_10px_24px_rgba(4,3,20,0.6)] flex flex-col px-2 pt-2 pb-1.5">
+    <div className={`realm-paper relative w-[84px] h-[112px] overflow-hidden rounded-[3px] shadow-[0_10px_24px_rgba(4,3,20,0.6)] flex flex-col px-2 pt-2 pb-1.5 ${h?.mortgaged ? 'brightness-[0.55]' : ''}`}>
       <div className="realm-slashes h-[5px] w-[40px]" style={{ color }} />
       <div className="realm-display text-[17px] leading-[0.9] mt-2">{t.name}</div>
       <div className="mt-auto realm-label text-[6px] tracking-[0.2em] flex justify-between opacity-70">

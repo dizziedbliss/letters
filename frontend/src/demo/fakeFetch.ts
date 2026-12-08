@@ -295,6 +295,32 @@ function rpc(name: string, args: Row, me: string | null): Response {
     writeJigsaw(g);
     return json(null, 204);
   }
+  // Gold & Glory: also its own key, so two demo tabs (max and saumi) share one table
+  if (name === 'get_realm') {
+    const g = readRealm();
+    if (!g || !me) return json(null);
+    return json({ id: g.id, version: g.version, seat: g.players.indexOf(me), doc: g.doc, chat: g.chat });
+  }
+  if (name === 'start_realm') {
+    const g = readRealm();
+    if (g && g.id !== args.p_replace) return json(g.id);
+    const id = crypto.randomUUID();
+    writeRealm({ id, version: 1, players: args.p_players as string[], doc: args.p_doc, chat: [] });
+    return json(id);
+  }
+  if (name === 'move_realm') {
+    const g = readRealm();
+    if (!g || g.id !== args.p_game || g.version !== args.p_version) return json(null);
+    writeRealm({ ...g, doc: args.p_doc, version: g.version + 1 });
+    return json(g.version + 1);
+  }
+  if (name === 'say_realm') {
+    const g = readRealm();
+    if (!g || g.id !== args.p_game || !me) return pgError(400, 'not your table', 'P0001');
+    const said = { id: g.chat.length + 1, seat: g.players.indexOf(me), text: String(args.p_body).trim().slice(0, 300), at: Date.now() };
+    writeRealm({ ...g, chat: [...g.chat, said].slice(-80) });
+    return json(said.id);
+  }
   if (name === 'clear_gate') {
     writeGate([]);
     return json(null, 204);
@@ -313,6 +339,23 @@ interface DemoJigsaw {
   startedAt: number;
   finishedAt: number | null;
 }
+interface DemoRealm {
+  id: string;
+  version: number;
+  players: string[];
+  doc: unknown;
+  chat: { id: number; seat: number; text: string; at: number }[];
+}
+const REALM_KEY = 'letters-demo-realm';
+const readRealm = (): DemoRealm | null => {
+  try {
+    return JSON.parse(localStorage.getItem(REALM_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+const writeRealm = (g: DemoRealm) => localStorage.setItem(REALM_KEY, JSON.stringify(g));
+
 const JIGSAW_KEY = 'letters-demo-jigsaw';
 const readJigsaw = (): DemoJigsaw | null => {
   try {
