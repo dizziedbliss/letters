@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } 
 import { usePageTransition } from '../components/transition/context';
 import { TILES } from '../features/games/realm/board';
 import { canBuild, initialState, reduce, type RealmState } from '../features/games/realm/game';
-import { drawCard } from '../features/games/realm/lore';
 import { Sticker } from '../features/games/realm/art/Art';
 import { LoreCardView, SiteCard } from '../features/games/realm/hud/Cards';
 import {
@@ -61,12 +60,7 @@ export default function RealmPage() {
     setTimeout(() => setBubbles((b) => (me === 0 ? [null, b[1]] : [b[0], null])), 3500);
   };
 
-  const onArrived = useCallback(() => {
-    const st = latest.current;
-    const to = st.path[st.path.length - 1];
-    const kind = TILES[to]?.kind;
-    dispatch({ type: 'arrived', card: kind === 'fate' || kind === 'bounty' ? drawCard(kind) : undefined });
-  }, []);
+  const onArrived = useCallback(() => dispatch({ type: 'arrived' }), []);
   const onDiceSettled = useCallback(() => dispatch({ type: 'diceSettled' }), []);
   const onTileTap = useCallback((i: number) => setViewing(i), []);
 

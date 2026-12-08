@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { KIND_LABEL, REALMS, TILES, type Tile } from '../board';
 import type { RealmState } from '../game';
-import type { LoreCard } from '../lore';
+import type { DeckCard } from '../engine/types/game.interfaces';
 import { Art } from '../art/Art';
 import { MARKS } from '../art/symbols';
 
@@ -119,7 +119,7 @@ export function SiteCard({ tile, state, children }: { tile: number; state: Realm
 }
 
 /** A drawn Wild Magic or Guild Bounty card. */
-export function LoreCardView({ card, children }: { card: LoreCard; children?: ReactNode }) {
+export function LoreCardView({ card, children }: { card: DeckCard; children?: ReactNode }) {
   const fate = card.deck === 'fate';
   const color = fate ? '#8a5cf0' : '#e0a33c';
   return (
@@ -127,7 +127,7 @@ export function LoreCardView({ card, children }: { card: LoreCard; children?: Re
       <Splash color={color} seed={card.title.length} />
       <Head n={<Art art={fate ? MARKS.fate : MARKS.bounty} className="w-[22px] h-[22px] -my-1" />} over={fate ? 'Wild Magic' : 'Guild Bounty'} title={card.title} color={color} />
       <div className="relative px-5 pb-5 pt-3">
-        <p className="realm-serif text-[20px] leading-snug">{card.text}</p>
+        <p className="realm-serif text-[20px] leading-snug">{card.description}</p>
         {children && <div className="mt-5 flex flex-col items-stretch gap-1">{children}</div>}
       </div>
     </div>
