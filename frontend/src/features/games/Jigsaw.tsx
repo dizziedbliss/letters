@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { JigsawGame, JigsawStats } from '../../utils/api';
 import { Scoreboard } from './Scoreboard';
 import type { LiveStatus } from '../../lib/live';
-import { PAD, fits, isBig, tableFor, piecePath, type Cut, type PieceDto } from './jigsaw';
+import { PAD, clamp, fits, isBig, tableFor, piecePath, type Cut, type PieceDto } from './jigsaw';
 import type { JigsawEvent } from './useJigsawRoom';
 import { useZoomPan } from './useZoomPan';
 
@@ -315,7 +315,6 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [coop, syncFromServer]);
 
-  const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
   /** While a piece is held near the edge of the box, keep scrolling that way. */
   const autoScroll = () => {

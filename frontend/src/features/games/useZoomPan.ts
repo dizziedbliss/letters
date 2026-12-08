@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { clamp } from './jigsaw';
 
 const MAX = 3;
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 interface Options {
   /** The table's size at scale 1, in px. */

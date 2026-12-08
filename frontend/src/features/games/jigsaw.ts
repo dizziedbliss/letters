@@ -20,6 +20,8 @@ export type Dump = 'right' | 'below';
 /** A piece's box extends this far (in cells) past its cell on every side, to hold its tabs. */
 export const PAD = 0.3;
 
+export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
 /** Too many pieces for light-and-shadow on each one. */
 export const isBig = (pieces: number) => pieces > 64;
 
