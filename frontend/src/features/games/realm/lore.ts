@@ -33,39 +33,49 @@ const LINES = {
 export type LineKey = keyof typeof LINES;
 export const line = (key: LineKey, v: Record<string, string | number> = {}) => fill(pick(LINES[key]), v);
 
-export type CardEffect =
-  | { kind: 'gain'; gold: number }
-  | { kind: 'pay'; gold: number }
-  | { kind: 'goto'; to: number }
-  | { kind: 'back'; steps: number }
-  | { kind: 'dungeon' }
-  | { kind: 'fromOther'; gold: number }
-  | { kind: 'freeCard' };
 
-export interface LoreCard {
-  deck: 'fate' | 'bounty';
-  title: string;
-  text: string;
-  effect: CardEffect;
-}
+import { CardDeck, CardEffectKind } from './engine/types/game.enums';
+import type { DeckCard } from './engine/types/game.interfaces';
 
-export const FATE: LoreCard[] = [
-  { deck: 'fate', title: 'Sprite’s Gift', text: 'A giggling sprite drops a purse in your lap. Gain 50 gp.', effect: { kind: 'gain', gold: 50 } },
-  { deck: 'fate', title: 'Fireball Backfires', text: 'Your eyebrows will grow back. The healer’s bill won’t. Pay 40 gp.', effect: { kind: 'pay', gold: 40 } },
-  { deck: 'fate', title: 'Misty Step', text: 'Teleport to the Crossroads Inn and collect 200 gp.', effect: { kind: 'goto', to: 0 } },
-  { deck: 'fate', title: 'Cutpurse', text: 'The thieves’ guild says thank you. Pay 60 gp.', effect: { kind: 'pay', gold: 60 } },
-  { deck: 'fate', title: 'Arrested!', text: 'Wrong face, wrong town. Go straight to the Dungeon.', effect: { kind: 'dungeon' } },
-  { deck: 'fate', title: 'Polymorph Mishap', text: 'You spend three squares as a toad. Move back 3.', effect: { kind: 'back', steps: 3 } },
-  { deck: 'fate', title: 'Ride the Wyrm', text: 'A dragon owes you a favour. Fly to The Dragon’s Crown.', effect: { kind: 'goto', to: 39 } },
+// The two decks. Every card is an engine card: what it says and what it does live together, so the
+// text can never promise something the rules don't do. Tile numbers are board squares (see board.ts).
+const fate = (id: string, title: string, description: string, effect: DeckCard['effect']): DeckCard => ({ id: `fate-${id}`, deck: CardDeck.Fate, title, description, effect });
+const bounty = (id: string, title: string, description: string, effect: DeckCard['effect']): DeckCard => ({ id: `bounty-${id}`, deck: CardDeck.Bounty, title, description, effect });
+
+export const FATE_CARDS: DeckCard[] = [
+  fate('sprite', 'Sprite’s Gift', 'A giggling sprite drops a purse in your lap. Gain 50 gp.', { kind: CardEffectKind.Collect, amount: 50 }),
+  fate('fireball', 'Fireball Backfires', 'Your eyebrows will grow back. The healer’s bill won’t. Pay 40 gp.', { kind: CardEffectKind.Pay, amount: 40 }),
+  fate('misty', 'Misty Step', 'Teleport to the Crossroads Inn and collect 200 gp.', { kind: CardEffectKind.MoveTo, index: 0, collectGo: true }),
+  fate('cutpurse', 'Cutpurse', 'The thieves’ guild says thank you. Pay 60 gp.', { kind: CardEffectKind.Pay, amount: 60 }),
+  fate('arrested', 'Arrested!', 'Wrong face, wrong town. Go straight to the Dungeon.', { kind: CardEffectKind.GoToJail }),
+  fate('toad', 'Polymorph Mishap', 'You spend three squares as a toad. Move back 3.', { kind: CardEffectKind.MoveSteps, steps: -3 }),
+  fate('wyrm', 'Ride the Wyrm', 'A dragon owes you a favour. Fly to The Dragon’s Crown. Collect 200 gp if you pass the Inn.', { kind: CardEffectKind.MoveTo, index: 39, collectGo: true }),
+  fate('raven', 'Raven Court Pardon', 'Keep this. It frees you from the Dungeon once.', { kind: CardEffectKind.JailFree }),
+  fate('feast', 'A Round for the House', 'You buy the whole table a drink. Pay your companion 25 gp.', { kind: CardEffectKind.PayEach, amount: 25 }),
+  fate('crystal', 'Crystal Windfall', 'A geode splits open on your doorstep. Gain 150 gp.', { kind: CardEffectKind.Collect, amount: 150 }),
+  fate('fen', 'Lost in the Mist', 'The fen swallows the path. Wander to Fenlight Ferry. Collect 200 gp if you pass the Inn.', { kind: CardEffectKind.MoveTo, index: 6, collectGo: true }),
+  fate('surge', 'Wild Surge', 'Raw magic crackles and coins rain down. Gain 100 gp.', { kind: CardEffectKind.Collect, amount: 100 }),
+  fate('curse', 'Cursed Coin', 'It looked so shiny. Pay 100 gp to lift the curse.', { kind: CardEffectKind.Pay, amount: 100 }),
+  fate('whisper', 'Dragon’s Whisper', 'A voice in your head says go. Advance to Crimson Citadel. Collect 200 gp if you pass the Inn.', { kind: CardEffectKind.MoveTo, index: 24, collectGo: true }),
+  fate('song', 'Bard’s Song', 'Your ballad is a hit. Collect 20 gp from your companion.', { kind: CardEffectKind.CollectFromEach, amount: 20 }),
+  fate('giant', 'Stone Giant’s Toll', 'He wants more than a riddle this time. Pay 150 gp.', { kind: CardEffectKind.Pay, amount: 150 }),
 ];
 
-export const BOUNTY: LoreCard[] = [
-  { deck: 'bounty', title: 'Wyvern Slain', text: 'The guild pays out for the wyvern’s head. Gain 100 gp.', effect: { kind: 'gain', gold: 100 } },
-  { deck: 'bounty', title: 'Tavern Brawl', text: 'You broke three chairs and a bard. Pay 50 gp.', effect: { kind: 'pay', gold: 50 } },
-  { deck: 'bounty', title: 'A Lich’s Will', text: 'A distant undead uncle remembers you. Gain 100 gp.', effect: { kind: 'gain', gold: 100 } },
-  { deck: 'bounty', title: 'Party Dues', text: 'Your companion settles their share. Collect 50 gp from them.', effect: { kind: 'fromOther', gold: 50 } },
-  { deck: 'bounty', title: 'Writ of Pardon', text: 'Keep this. It frees you from the Dungeon once.', effect: { kind: 'freeCard' } },
-  { deck: 'bounty', title: 'Healer’s Fee', text: 'Potions aren’t free. Pay 50 gp.', effect: { kind: 'pay', gold: 50 } },
+export const BOUNTY_CARDS: DeckCard[] = [
+  bounty('wyvern', 'Wyvern Slain', 'The guild pays out for the wyvern’s head. Gain 100 gp.', { kind: CardEffectKind.Collect, amount: 100 }),
+  bounty('brawl', 'Tavern Brawl', 'You broke three chairs and a bard. Pay 50 gp.', { kind: CardEffectKind.Pay, amount: 50 }),
+  bounty('lich', 'A Lich’s Will', 'A distant undead uncle remembers you. Gain 100 gp.', { kind: CardEffectKind.Collect, amount: 100 }),
+  bounty('dues', 'Party Dues', 'Your companion settles their share. Collect 50 gp from them.', { kind: CardEffectKind.CollectFromEach, amount: 50 }),
+  bounty('writ', 'Writ of Pardon', 'Keep this. It frees you from the Dungeon once.', { kind: CardEffectKind.JailFree }),
+  bounty('healer', 'Healer’s Fee', 'Potions aren’t free. Pay 50 gp.', { kind: CardEffectKind.Pay, amount: 50 }),
+  bounty('board', 'The Bounty Board', 'A job back home pays well. Return to the Crossroads Inn and collect 200 gp.', { kind: CardEffectKind.MoveTo, index: 0, collectGo: true }),
+  bounty('poach', 'Caught Poaching', 'The king’s deer were not yours to take. Go straight to the Dungeon.', { kind: CardEffectKind.GoToJail }),
+  bounty('stipend', 'Guild Stipend', 'The guild’s quarterly stipend arrives early. Gain 200 gp.', { kind: CardEffectKind.Collect, amount: 200 }),
+  bounty('armour', 'Armourer’s Bill', 'Dents cost extra. Pay 100 gp.', { kind: CardEffectKind.Pay, amount: 100 }),
+  bounty('festival', 'Harvest Festival', 'You win the pie contest and everyone pays up. Collect 10 gp from your companion.', { kind: CardEffectKind.CollectFromEach, amount: 10 }),
+  bounty('mule', 'Mule Trouble', 'The mule ate the map. Pay 75 gp.', { kind: CardEffectKind.Pay, amount: 75 }),
+  bounty('map', 'Treasure Map', 'X marks a very specific spot. Gain 150 gp.', { kind: CardEffectKind.Collect, amount: 150 }),
+  bounty('temple', 'Temple Tithe', 'The priests are persuasive. Pay 40 gp.', { kind: CardEffectKind.Pay, amount: 40 }),
+  bounty('quest', 'Quest Reward', 'The village is very grateful. Gain 80 gp.', { kind: CardEffectKind.Collect, amount: 80 }),
+  bounty('tab', 'Bard’s Tab', 'You promised to cover the next round. Pay your companion 25 gp.', { kind: CardEffectKind.PayEach, amount: 25 }),
 ];
-
-export const drawCard = (deck: 'fate' | 'bounty') => pick(deck === 'fate' ? FATE : BOUNTY);

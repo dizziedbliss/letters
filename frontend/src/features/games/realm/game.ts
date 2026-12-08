@@ -1,9 +1,24 @@
-// A small stand-in rules loop so the UI can be played today: roll, move, buy, rent, tax,
-// cards, the Dungeon, towers. The real engine (auctions, trades, mortgages, bankruptcy)
-// replaces this file later; the UI only reads `RealmState` and sends these actions.
+// The thin layer between the UI and the rules engine.
+//
+// The engine (./engine) is a pure reducer that resolves a whole turn in one command. The UI wants the
+// turn in beats: dice tumble, the pawn hops square by square, THEN the deed or card appears. So the
+// state here holds two engine states: `engine` (the truth) and `held` (what to show while the beat is
+// playing), and every field the UI reads is projected from one of them. Nothing here decides a rule.
 
-import { DUNGEON, PASS_START, REALMS, TILES, ownable, pathFrom, type Realm } from './board';
-import { line, type LoreCard } from './lore';
+import { PASS_START, TILES, pathFrom } from './board';
+import { line } from './lore';
+import { chooseBotCommand } from './engine/ai/botPolicy';
+import { buildBlockedReason } from './engine/rules/buildings.utils';
+import { createGameState, executeGameCommand } from './engine/rules/gameEngine';
+import { SeededRandomSource, type RandomSource } from './engine/rules/rng';
+import {
+  CardEffectKind,
+  GameCommandType,
+  PendingDecisionType,
+  TurnPhase,
+} from './engine/types/game.enums';
+import type { DeckCard, GameState, PlayerId, RuntimeGameCommand } from './engine/types/game.interfaces';
+import { HOTEL_BUILD_LEVEL } from './engine/constants/game.constants';
 
 export interface Player {
   name: string;
@@ -22,7 +37,7 @@ export interface Holding {
   towers: number;
 }
 
-export type Phase = 'intro' | 'roll' | 'rolling' | 'moving' | 'decide' | 'card' | 'done';
+export type Phase = 'intro' | 'roll' | 'rolling' | 'moving' | 'decide' | 'card' | 'done' | 'over';
 
 export interface LogEntry {
   id: number;
@@ -41,16 +56,20 @@ export interface RealmState {
   doubles: number;
   /** Squares the pawn is about to hop through. */
   path: number[];
-  pending: { kind: 'buy'; tile: number } | { kind: 'card'; card: LoreCard } | null;
+  pending: { kind: 'buy'; tile: number } | { kind: 'card'; card: DeckCard } | null;
   log: LogEntry[];
   startedAt: number | null;
+  /** The engine's truth. */
+  engine: GameState;
+  /** What the table shows while a beat plays (the state before the move), else null. */
+  held: GameState | null;
 }
 
 export type Action =
   | { type: 'start'; now: number }
   | { type: 'roll'; a: number; b: number }
   | { type: 'diceSettled' }
-  | { type: 'arrived'; card?: LoreCard }
+  | { type: 'arrived' }
   | { type: 'buy' }
   | { type: 'pass' }
   | { type: 'applyCard' }
@@ -59,180 +78,392 @@ export type Action =
   | { type: 'endTurn' }
   | { type: 'chat'; who: number; text: string };
 
-export function initialState(names: [string, string]): RealmState {
-  const make = (name: string, title: string, color: string): Player => ({
-    name, title, color, gold: 1500, pos: 0, inDungeon: false, dungeonTries: 0, pardons: 0,
-  });
-  return {
-    players: [make(names[0], 'Arcane Wizard', '#b892ff'), make(names[1], 'Shadow Rogue', '#5ee6e8')],
-    turn: 0,
-    round: 1,
-    holdings: {},
-    phase: 'intro',
-    dice: null,
-    doubles: 0,
-    path: [],
-    pending: null,
-    log: [],
-    startedAt: null,
-  };
-}
+const SEATS = [
+  { title: 'Arcane Wizard', color: '#b892ff' },
+  { title: 'Shadow Rogue', color: '#5ee6e8' },
+] as const;
 
-let nextId = 1;
-const dm = (s: RealmState, text: string): RealmState => ({ ...s, log: [...s.log, { id: nextId++, kind: 'dm', text }] });
-
-const setPlayer = (s: RealmState, i: number, p: Partial<Player>): RealmState => {
-  const players = [...s.players] as [Player, Player];
-  players[i] = { ...players[i], ...p };
-  return { ...s, players };
+/** The engine rolls dice by asking its random source; the UI throws the dice, so hand it those. */
+const thrown = (a: number, b: number, seed: number): RandomSource => {
+  const queue = [a, b];
+  const fallback = new SeededRandomSource(seed);
+  return { nextInt: (lo, hi) => queue.shift() ?? fallback.nextInt(lo, hi) };
 };
 
-export const ownsRealm = (s: RealmState, who: number, realm: Realm) =>
-  TILES.filter((t) => t.realm === realm).every((t) => s.holdings[t.i]?.owner === who);
+const seatIds = (g: GameState): PlayerId[] => Object.keys(g.players);
 
-export function rentFor(s: RealmState, tile: number): number {
-  const t = TILES[tile];
-  const h = s.holdings[tile];
-  if (!h) return 0;
-  if (t.kind === 'site') {
-    const base = t.rent![h.towers];
-    return h.towers === 0 && ownsRealm(s, h.owner, t.realm!) ? base * 2 : base;
+let nextLogId = 1;
+const dm = (text: string): LogEntry => ({ id: nextLogId++, kind: 'dm', text });
+
+// --- projection: engine state → what the UI reads -----------------------------------------------
+
+const pendingOf = (g: GameState): RealmState['pending'] => {
+  const d = g.pendingDecision;
+  if (d.type === PendingDecisionType.LandedUnownedProperty) {
+    return { kind: 'buy', tile: g.board.findIndex((s) => s.id === d.spaceId) };
   }
-  if (t.kind === 'waystone') {
-    const n = TILES.filter((x) => x.kind === 'waystone' && s.holdings[x.i]?.owner === h.owner).length;
-    return 25 * 2 ** (n - 1);
-  }
-  const both = TILES.filter((x) => x.kind === 'guild').every((x) => s.holdings[x.i]?.owner === h.owner);
-  return ((s.dice?.a ?? 0) + (s.dice?.b ?? 0)) * (both ? 10 : 4);
+  if (d.type === PendingDecisionType.CardDraw) return { kind: 'card', card: d.card };
+  return null;
+};
+
+/** The UI phase the engine is resting in, once nothing is animating. */
+const restingPhase = (g: GameState): Phase => {
+  const d = g.pendingDecision;
+  if (d.type === PendingDecisionType.GameOver || g.winnerPlayerId) return 'over';
+  if (d.type === PendingDecisionType.LandedUnownedProperty) return 'decide';
+  if (d.type === PendingDecisionType.CardDraw) return 'card';
+  if (d.type === PendingDecisionType.JailChoice) return 'roll';
+  if (g.turn.phase === TurnPhase.AwaitRoll) return 'roll';
+  if (g.turn.phase === TurnPhase.AwaitExtraRollOrEnd && g.turn.canRollAgain) return 'roll';
+  return 'done';
+};
+
+interface Beat {
+  phase: Phase;
+  path: number[];
+  dice: RealmState['dice'];
+  log: LogEntry[];
+  startedAt: number | null;
 }
 
-const toDungeon = (s: RealmState): RealmState =>
-  dm({ ...setPlayer(s, s.turn, { pos: DUNGEON, inDungeon: true, dungeonTries: 0 }), phase: 'done', doubles: 0, path: [] },
-    line('seized', { p: s.players[s.turn].name }));
+const project = (engine: GameState, held: GameState | null, beat: Beat): RealmState => {
+  const shown = held ?? engine;
+  const ids = seatIds(shown);
+  const index = new Map(shown.board.map((s, i) => [s.id, i]));
+  const holdings: Record<number, Holding> = {};
+  for (const [spaceId, o] of Object.entries(shown.ownership)) {
+    if (o.ownerPlayerId) holdings[index.get(spaceId)!] = { owner: ids.indexOf(o.ownerPlayerId), towers: o.buildLevel };
+  }
+  const players = ids.map((id, i) => {
+    const p = shown.players[id];
+    return {
+      name: p.name,
+      ...SEATS[i],
+      gold: p.cash,
+      pos: p.position,
+      inDungeon: p.inJail,
+      dungeonTries: p.jailTurnsServed,
+      pardons: p.jailFreeCards.length,
+    };
+  }) as [Player, Player];
+  return {
+    players,
+    turn: ids.indexOf(shown.playerOrder[shown.activePlayerIndex]),
+    round: Math.ceil(shown.turnNumber / 2),
+    holdings,
+    phase: beat.phase,
+    dice: beat.dice,
+    doubles: shown.turn.doublesCount,
+    path: beat.path,
+    pending: held ? null : pendingOf(engine),
+    log: beat.log,
+    startedAt: beat.startedAt,
+    engine,
+    held,
+  };
+};
 
-/** After a square is dealt with: roll again on doubles, otherwise the turn can end. */
-const after = (s: RealmState): RealmState => {
-  const p = s.players[s.turn];
-  if (s.doubles > 0 && !p.inDungeon) return dm({ ...s, phase: 'roll', pending: null }, line('doubles', { p: p.name }));
-  return { ...s, phase: 'done', pending: null };
+const beatOf = (s: RealmState, over: Partial<Beat>): Beat => ({
+  phase: s.phase,
+  path: s.path,
+  dice: s.dice,
+  log: s.log,
+  startedAt: s.startedAt,
+  ...over,
+});
+
+export function initialState(names: [string, string]): RealmState {
+  const engine = createGameState(
+    {
+      name: 'Gold & Glory',
+      playerConfigs: names.map((name) => ({ name })),
+      themeId: 'realm',
+      createdAt: new Date().toISOString(),
+    },
+    new SeededRandomSource(Date.now() % 2147483647)
+  );
+  return project(engine, null, { phase: 'intro', path: [], dice: null, log: [], startedAt: null });
+}
+
+// --- running the engine -------------------------------------------------------------------------
+
+/**
+ * The decisions this UI has no screen for yet (auctions, debts, trades, building sites, bankruptcy)
+ * are answered by the table's steward so the game can never stall. An auction nobody bids in leaves the
+ * deed unclaimed; a debt is settled the way the bot would. The real screens arrive with the rules UI.
+ */
+const asBot = (g: GameState, id: PlayerId): GameState => ({
+  ...g,
+  players: { ...g.players, [id]: { ...g.players[id], isBot: true } },
+});
+
+const steward = (g: GameState): RuntimeGameCommand | null => {
+  const d = g.pendingDecision;
+  if (d.type === PendingDecisionType.AuctionBid) return { type: GameCommandType.PassAuction };
+  if (
+    d.type === PendingDecisionType.AssetLiquidation ||
+    d.type === PendingDecisionType.BuildingPlacement ||
+    d.type === PendingDecisionType.TradeResponse ||
+    d.type === PendingDecisionType.BankruptcyResolution
+  ) {
+    const actor = g.playerOrder[g.activePlayerIndex];
+    const who =
+      d.type === PendingDecisionType.TradeResponse ? d.recipientPlayerId
+      : d.type === PendingDecisionType.AssetLiquidation ? d.playerId
+      : d.type === PendingDecisionType.BuildingPlacement ? d.playerId
+      : actor;
+    return chooseBotCommand(asBot(g, who));
+  }
+  return null;
+};
+
+interface Run {
+  engine: GameState;
+  /** Engine messages from steward-answered decisions, which nothing else narrates. */
+  extra: string[];
+}
+
+const run = (g: GameState, command: RuntimeGameCommand, random: RandomSource): Run => {
+  const first = executeGameCommand(g, command, random);
+  let engine = first.nextState;
+  const extra: string[] = [];
+  for (let i = 0; i < 50; i += 1) {
+    const next = steward(engine);
+    if (!next) break;
+    const result = executeGameCommand(engine, next, random);
+    extra.push(...result.events.map((e) => e.message));
+    engine = result.nextState;
+  }
+  return { engine, extra };
+};
+
+const seedFor = (g: GameState) => g.turnNumber * 7919 + g.history.length;
+
+const activeId = (g: GameState) => g.playerOrder[g.activePlayerIndex];
+
+// --- narration ----------------------------------------------------------------------------------
+
+/** The dungeon master's account of what a move did, read off the two states either side of it. */
+const narrateLanding = (before: GameState, after: GameState, sum: number, forward: boolean): string[] => {
+  const id = activeId(before);
+  const names = seatIds(before).map((i) => before.players[i].name);
+  const me = before.players[id];
+  const other = names.find((n) => n !== me.name) ?? '';
+  const landed = after.players[id].position;
+  const tile = TILES[forward ? (me.position + sum) % 40 : landed];
+  const passed = forward && me.position + sum >= 40;
+  const out: string[] = [];
+  if (passed) out.push(line('start', { p: me.name, g: PASS_START }));
+  const v = { p: me.name, o: other, t: tile.name };
+  const paid = me.cash + (passed ? PASS_START : 0) - after.players[id].cash;
+  const owner = after.ownership[after.board[tile.i].id]?.ownerPlayerId ?? null;
+  switch (tile.kind) {
+    case 'site':
+    case 'waystone':
+    case 'guild':
+      if (!owner) out.push(line('land', v));
+      else if (owner === id) out.push(line('own', v));
+      else out.push(line('rent', { ...v, g: Math.max(paid, 0) }));
+      break;
+    case 'tax':
+      out.push(line('tax', { ...v, g: tile.tax ?? 0 }));
+      break;
+    case 'seized':
+      out.push(line('seized', v));
+      break;
+    case 'rest':
+      out.push(line('rest', v));
+      break;
+    case 'dungeon':
+      out.push(line('dungeonVisit', v));
+      break;
+    default:
+      break;
+  }
+  if (after.turn.canRollAgain && after.turn.doublesCount > 0 && !after.players[id].inJail) {
+    out.push(line('doubles', { p: me.name }));
+  }
+  return out;
+};
+
+const logOf = (s: RealmState, texts: string[]): LogEntry[] => [...s.log, ...texts.map(dm)];
+
+// --- the reducer --------------------------------------------------------------------------------
+
+/** Where a card's move takes the pawn, square by square. */
+const cardPath = (before: GameState, card: DeckCard): number[] => {
+  const pos = before.players[activeId(before)].position;
+  const e = card.effect;
+  if (e.kind === CardEffectKind.MoveTo) return pathFrom(pos, (e.index - pos + 40) % 40 || 40);
+  if (e.kind === CardEffectKind.MoveSteps) {
+    return e.steps >= 0
+      ? pathFrom(pos, e.steps)
+      : Array.from({ length: -e.steps }, (_, k) => (pos - k - 1 + 40) % 40);
+  }
+  return [];
 };
 
 export function reduce(s: RealmState, a: Action): RealmState {
-  const me = s.players[s.turn];
-  const other = s.players[1 - s.turn];
+  const g = s.engine;
+  const me = g.players[activeId(g)];
+
   switch (a.type) {
     case 'start':
-      return dm({ ...s, phase: 'roll', startedAt: a.now }, line('opening'));
+      return project(g, null, beatOf(s, { phase: 'roll', startedAt: a.now, log: logOf(s, [line('opening')]) }));
 
     case 'roll': {
-      const isDouble = a.a === a.b;
-      let next: RealmState = dm({ ...s, dice: { a: a.a, b: a.b, id: (s.dice?.id ?? 0) + 1 }, phase: 'rolling', path: [] }, line('roll', { p: me.name }));
-      if (me.inDungeon) {
-        if (isDouble) {
-          next = dm(setPlayer(next, s.turn, { inDungeon: false, dungeonTries: 0 }), line('dungeonOut', { p: me.name }));
-          return { ...next, doubles: 0, path: pathFrom(me.pos, a.a + a.b) };
-        }
-        const tries = me.dungeonTries + 1;
-        if (tries < 3) return dm({ ...setPlayer(next, s.turn, { dungeonTries: tries }), doubles: 0 }, line('dungeonStay', { p: me.name }));
-        next = dm(setPlayer(next, s.turn, { inDungeon: false, dungeonTries: 0, gold: me.gold - 50 }), line('dungeonBail', { p: me.name }));
-        return { ...next, doubles: 0, path: pathFrom(me.pos, a.a + a.b) };
-      }
-      const doubles = isDouble ? s.doubles + 1 : 0;
-      if (doubles === 3) return { ...next, doubles: 3, path: [] };
-      return { ...next, doubles, path: pathFrom(me.pos, a.a + a.b) };
+      if (s.phase !== 'roll') return s;
+      const inDungeon = me.inJail;
+      const command: RuntimeGameCommand = inDungeon
+        ? { type: GameCommandType.AttemptJailRoll }
+        : { type: GameCommandType.RollTurnDice };
+      const { engine, extra } = run(g, command, thrown(a.a, a.b, seedFor(g)));
+      const sum = a.a + a.b;
+      const after = engine.players[activeId(g)];
+      const moved = after.position !== me.position;
+      const landed = (me.position + sum) % 40;
+      // Three doubles jail the player where they stand; every other move walks the dice.
+      const walked = moved && (!after.inJail || TILES[landed].kind === 'seized' || inDungeon);
+      const log = logOf(s, [line('roll', { p: me.name }), ...extra]);
+      return project(engine, g, {
+        phase: 'rolling',
+        path: walked ? pathFrom(me.position, sum) : [],
+        dice: { a: a.a, b: a.b, id: (s.dice?.id ?? 0) + 1 },
+        log,
+        startedAt: s.startedAt,
+      });
     }
 
-    case 'diceSettled':
-      if (s.doubles === 3) return toDungeon(s);
-      return { ...s, phase: s.path.length ? 'moving' : 'done' };
+    case 'diceSettled': {
+      if (s.phase !== 'rolling' || !s.held) return s;
+      if (s.path.length) return project(g, s.held, beatOf(s, { phase: 'moving' }));
+      // No walking: a failed jail roll, or the third double.
+      const before = s.held;
+      const who = before.players[activeId(before)];
+      const texts: string[] = [];
+      if (g.players[activeId(g)].inJail) {
+        texts.push(line(who.inJail ? 'dungeonStay' : 'seized', { p: who.name }));
+      }
+      return project(g, null, beatOf(s, { phase: restingPhase(g), path: [], log: logOf(s, texts) }));
+    }
 
     case 'arrived': {
-      const to = s.path[s.path.length - 1];
-      const forward = s.path.length > 0 && (s.path[0] - me.pos + 40) % 40 === 1;
-      const passed = forward && s.path.includes(0);
-      let next = setPlayer({ ...s, path: [] }, s.turn, { pos: to, gold: me.gold + (passed ? PASS_START : 0) });
-      if (passed) next = dm(next, line('start', { p: me.name, g: PASS_START }));
-      const t = TILES[to];
-      const v = { p: me.name, o: other.name, t: t.name };
-      if (ownable(t)) {
-        const h = next.holdings[to];
-        if (!h) return dm({ ...next, phase: 'decide', pending: { kind: 'buy', tile: to } }, line('land', v));
-        if (h.owner === s.turn) return after(dm(next, line('own', v)));
-        const rent = rentFor(next, to);
-        next = setPlayer(next, s.turn, { gold: next.players[s.turn].gold - rent });
-        next = setPlayer(next, 1 - s.turn, { gold: next.players[1 - s.turn].gold + rent });
-        return after(dm(next, line('rent', { ...v, g: rent })));
-      }
-      if (t.kind === 'tax') return after(dm(setPlayer(next, s.turn, { gold: next.players[s.turn].gold - t.tax! }), line('tax', { ...v, g: t.tax! })));
-      if ((t.kind === 'fate' || t.kind === 'bounty') && a.card) return { ...next, phase: 'card', pending: { kind: 'card', card: a.card } };
-      if (t.kind === 'seized') return toDungeon(next);
-      if (t.kind === 'rest') return after(dm(next, line('rest', v)));
-      if (t.kind === 'dungeon') return after(dm(next, line('dungeonVisit', v)));
-      return after(next);
+      if (!s.held) return s;
+      const before = s.held;
+      const sum = (s.dice?.a ?? 0) + (s.dice?.b ?? 0);
+      const forward = s.path.length > 0 && (s.path[0] - before.players[activeId(before)].position + 40) % 40 === 1;
+      // A card's move has no dice: its landing is narrated from where the pawn ended.
+      const byCard = !!before.pendingDecision && before.pendingDecision.type === PendingDecisionType.CardDraw;
+      const texts = byCard
+        ? narrateCardLanding(before, g, s.path)
+        : narrateLanding(before, g, sum, forward);
+      return project(g, null, beatOf(s, { phase: restingPhase(g), path: [], log: logOf(s, texts) }));
     }
 
     case 'buy': {
       if (s.pending?.kind !== 'buy') return s;
-      const t = TILES[s.pending.tile];
-      if (me.gold < t.price!) return s;
-      const next = setPlayer({ ...s, holdings: { ...s.holdings, [t.i]: { owner: s.turn, towers: 0 } } }, s.turn, { gold: me.gold - t.price! });
-      return after(dm(next, line('buy', { p: me.name, t: t.name, g: t.price! })));
+      const tile = TILES[s.pending.tile];
+      const { engine, extra } = run(g, { type: GameCommandType.BuyLandedAsset }, new SeededRandomSource(seedFor(g)));
+      const texts = [line('buy', { p: me.name, t: tile.name, g: tile.price ?? 0 }), ...extra];
+      return project(engine, null, beatOf(s, { phase: restingPhase(engine), log: logOf(s, texts) }));
     }
 
-    case 'pass':
+    case 'pass': {
       if (s.pending?.kind !== 'buy') return s;
-      return after(dm(s, line('pass', { p: me.name, t: TILES[s.pending.tile].name })));
+      const tile = TILES[s.pending.tile];
+      const { engine, extra } = run(g, { type: GameCommandType.DeclineLandedAsset }, new SeededRandomSource(seedFor(g)));
+      const texts = [line('pass', { p: me.name, t: tile.name }), ...extra];
+      return project(engine, null, beatOf(s, { phase: restingPhase(engine), log: logOf(s, texts) }));
+    }
 
     case 'applyCard': {
       if (s.pending?.kind !== 'card') return s;
-      const e = s.pending.card.effect;
-      const base = dm({ ...s, pending: null }, `${me.name} draws “${s.pending.card.title}”. ${s.pending.card.text}`);
-      switch (e.kind) {
-        case 'gain': return after(setPlayer(base, s.turn, { gold: me.gold + e.gold }));
-        case 'pay': return after(setPlayer(base, s.turn, { gold: me.gold - e.gold }));
-        case 'fromOther': return after(setPlayer(setPlayer(base, s.turn, { gold: me.gold + e.gold }), 1 - s.turn, { gold: other.gold - e.gold }));
-        case 'freeCard': return after(setPlayer(base, s.turn, { pardons: me.pardons + 1 }));
-        case 'dungeon': return toDungeon(base);
-        case 'goto': return { ...base, phase: 'moving', path: pathFrom(me.pos, (e.to - me.pos + 40) % 40 || 40) };
-        case 'back': return { ...base, phase: 'moving', path: Array.from({ length: e.steps }, (_, k) => (me.pos - k - 1 + 40) % 40) };
-        default: return s;
+      const card = s.pending.card;
+      const { engine, extra } = run(g, { type: GameCommandType.AcknowledgeCard }, new SeededRandomSource(seedFor(g)));
+      const intro = dm(`${me.name} draws “${card.title}”. ${card.description}`);
+      const base = [...s.log, intro, ...extra.map(dm)];
+      const walked = engine.players[activeId(g)].position !== me.position && !engine.players[activeId(g)].inJail;
+      if (walked) {
+        return project(engine, g, { phase: 'moving', path: cardPath(g, card), dice: s.dice, log: base, startedAt: s.startedAt });
       }
+      const texts = engine.players[activeId(g)].inJail && !me.inJail ? [line('seized', { p: me.name })] : [];
+      return project(engine, null, beatOf(s, { phase: restingPhase(engine), log: [...base, ...texts.map(dm)] }));
     }
 
     case 'bail': {
-      if (!me.inDungeon || s.phase !== 'roll') return s;
-      const usePardon = me.pardons > 0;
-      const next = setPlayer(s, s.turn, { inDungeon: false, dungeonTries: 0, ...(usePardon ? { pardons: me.pardons - 1 } : { gold: me.gold - 50 }) });
-      return dm(next, usePardon ? `${me.name} shows the Writ of Pardon. The jailer grumbles and opens the cell.` : line('dungeonBail', { p: me.name }));
+      if (!me.inJail || s.phase !== 'roll') return s;
+      const usePardon = me.jailFreeCards.length > 0;
+      const command: RuntimeGameCommand = usePardon
+        ? { type: GameCommandType.UseJailFreeCard }
+        : { type: GameCommandType.PayJailFine };
+      const { engine, extra } = run(g, command, new SeededRandomSource(seedFor(g)));
+      const text = usePardon
+        ? `${me.name} shows the Writ of Pardon. The jailer grumbles and opens the cell.`
+        : line('dungeonBail', { p: me.name });
+      return project(engine, null, beatOf(s, { phase: restingPhase(engine), log: logOf(s, [text, ...extra]) }));
     }
 
     case 'build': {
-      const t = TILES[a.tile];
-      const h = s.holdings[a.tile];
-      if (!t.realm || !h || h.owner !== s.turn || h.towers >= 5 || !ownsRealm(s, s.turn, t.realm)) return s;
-      const cost = REALMS[t.realm].tower;
-      if (me.gold < cost) return s;
-      const towers = h.towers + 1;
-      const next = setPlayer({ ...s, holdings: { ...s.holdings, [a.tile]: { ...h, towers } } }, s.turn, { gold: me.gold - cost });
-      return dm(next, line(towers === 5 ? 'keep' : 'build', { t: t.name }));
+      if (!canBuild(s, a.tile)) return s;
+      const spaceId = g.board[a.tile].id;
+      const level = g.ownership[spaceId].buildLevel;
+      const command: RuntimeGameCommand =
+        level >= HOTEL_BUILD_LEVEL - 1
+          ? { type: GameCommandType.BuildHotel, spaceId }
+          : { type: GameCommandType.BuildHouse, spaceId };
+      const { engine, extra } = run(g, command, new SeededRandomSource(seedFor(g)));
+      const text = line(level >= HOTEL_BUILD_LEVEL - 1 ? 'keep' : 'build', { t: TILES[a.tile].name });
+      return project(engine, null, beatOf(s, { phase: restingPhase(engine), log: logOf(s, [text, ...extra]) }));
     }
 
     case 'endTurn': {
       if (s.phase !== 'done') return s;
-      const turn = 1 - s.turn;
-      return dm({ ...s, turn, round: turn === 0 ? s.round + 1 : s.round, phase: 'roll', doubles: 0, pending: null }, line('turn', { p: s.players[turn].name }));
+      const { engine, extra } = run(g, { type: GameCommandType.EndTurn }, new SeededRandomSource(seedFor(g)));
+      const next = engine.players[activeId(engine)];
+      return project(engine, null, beatOf(s, { phase: restingPhase(engine), log: logOf(s, [line('turn', { p: next.name }), ...extra]) }));
     }
 
     case 'chat':
-      return { ...s, log: [...s.log, { id: nextId++, kind: 'chat', who: a.who, text: a.text }] };
+      return { ...s, log: [...s.log, { id: nextLogId++, kind: 'chat', who: a.who, text: a.text }] };
   }
 }
 
+/** A card moved the pawn: say where it came to rest. */
+function narrateCardLanding(before: GameState, after: GameState, path: number[]): string[] {
+  const id = activeId(before);
+  const me = before.players[id];
+  const names = seatIds(before).map((i) => before.players[i].name);
+  const other = names.find((n) => n !== me.name) ?? '';
+  const landed = after.players[id].position;
+  const tile = TILES[landed];
+  const forward = path.length > 0 && (path[0] - me.position + 40) % 40 === 1;
+  const passed = forward && path.includes(0);
+  const out: string[] = [];
+  if (passed) out.push(line('start', { p: me.name, g: PASS_START }));
+  const v = { p: me.name, o: other, t: tile.name };
+  const owner = after.ownership[after.board[landed].id]?.ownerPlayerId ?? null;
+  if (tile.kind === 'site' || tile.kind === 'waystone' || tile.kind === 'guild') {
+    if (!owner) out.push(line('land', v));
+    else if (owner === id) out.push(line('own', v));
+    else out.push(line('rent', { ...v, g: Math.max(me.cash + (passed ? PASS_START : 0) - after.players[id].cash, 0) }));
+  } else if (tile.kind === 'tax') out.push(line('tax', { ...v, g: tile.tax ?? 0 }));
+  else if (tile.kind === 'rest') out.push(line('rest', v));
+  else if (tile.kind === 'dungeon') out.push(line('dungeonVisit', v));
+  return out;
+}
+
 export const canBuild = (s: RealmState, tile: number) => {
-  const t = TILES[tile];
-  const h = s.holdings[tile];
-  return !!t.realm && !!h && h.owner === s.turn && h.towers < 5 && ownsRealm(s, s.turn, t.realm) && s.players[s.turn].gold >= REALMS[t.realm].tower;
+  const g = s.engine;
+  const space = g.board[tile];
+  if (!space || s.held) return false;
+  const o = g.ownership[space.id];
+  if (!o?.ownerPlayerId) return false;
+  // The engine says why not, or '' when the build is legal.
+  return buildBlockedReason(g, space.id, o.ownerPlayerId) === '' && o.ownerPlayerId === activeId(g);
 };
 
 export const deedsOf = (s: RealmState, who: number) =>
-  Object.entries(s.holdings).filter(([, h]) => h.owner === who).map(([i]) => Number(i)).sort((a, b) => a - b);
+  Object.entries(s.holdings)
+    .filter(([, h]) => h.owner === who)
+    .map(([i]) => Number(i))
+    .sort((x, y) => x - y);
