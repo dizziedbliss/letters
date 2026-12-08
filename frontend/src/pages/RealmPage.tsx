@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePageTransition } from '../components/transition/context';
 import { TILES } from '../features/games/realm/board';
-import { siteActions, winnerOf, type RealmState } from '../features/games/realm/game';
+import { recap, siteActions, winnerOf, type RealmState } from '../features/games/realm/game';
 import { useRealmGame } from '../features/games/realm/useRealmGame';
 import { GameCommandType, PendingDecisionType, PropertyAction } from '../features/games/realm/engine/types/game.enums';
 import type { RuntimeGameCommand } from '../features/games/realm/engine/types/game.interfaces';
@@ -15,6 +15,7 @@ import { Intro } from '../features/games/realm/hud/Intro';
 import { SetupSheet } from '../features/games/realm/hud/Setup';
 import { Overlay } from '../features/games/realm/hud/Sheet';
 import { rulesOf } from '../features/games/realm/engine/rules/houseRules';
+import { openAudio, playCoin, playDice } from '../features/games/realm/sound';
 import type { Reaction } from '../features/games/realm/scene/Pawn';
 import { myName } from '../utils/api';
 import '../features/games/realm/realm.css';
@@ -49,6 +50,7 @@ export default function RealmPage() {
   }, []);
 
   const game = useRealmGame(name, showReaction);
+  useEffect(() => openAudio(), []);
   const [setup, setSetup] = useState(false); // the start screen's house rules
   const leave = () => go('/games', { label: 'Games', code: '04' });
 
@@ -110,6 +112,17 @@ function Table({ game, s, floaters, pops, leave }: {
     setToldAt(String(s.startedAt));
   };
 
+  // both phones hear the throw, and coin whenever a purse changes
+  useEffect(() => {
+    if (s.phase === 'rolling') playDice();
+  }, [s.phase]);
+  const purses = `${s.players[0].gold}:${s.players[1].gold}`;
+  const heard = useRef({ purses, tale: s.startedAt });
+  useEffect(() => {
+    if (heard.current.purses !== purses && heard.current.tale === s.startedAt) playCoin();
+    heard.current = { purses, tale: s.startedAt };
+  }, [purses, s.startedAt]);
+
   const onArrived = useCallback(() => act({ type: 'arrived' }), [act]);
   const onDiceSettled = useCallback(() => {
     buzz(18);
@@ -120,7 +133,8 @@ function Table({ game, s, floaters, pops, leave }: {
   // narration and chat read as one story, in the order things were said
   const log = useMemo(() => [...s.log, ...chat].sort((a, b) => a.at - b.at), [s.log, chat]);
   const unread = chatOpen ? 0 : chat.filter((c) => c.who !== seat && c.at > seenAt).length;
-  const lastDm = [...s.log].reverse().find((e) => e.kind === 'dm');
+  const story = recap(s.log);
+  const lastDm = story.turn ?? story.lines[story.lines.length - 1];
   const openChat = () => { setChat(true); setSeenAt(Date.now()); };
 
   // a fresh message pops up under whoever said it
@@ -190,8 +204,8 @@ function Table({ game, s, floaters, pops, leave }: {
 
         {/* bottom: the DM's line, then chat · the throw · your deeds */}
         <div className="absolute inset-x-0 bottom-0 px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-16 bg-gradient-to-t from-[#06061a]/90 via-[#06061a]/50 to-transparent pointer-events-none [&_button]:pointer-events-auto [&_[role=button]]:pointer-events-auto" style={touring ? { visibility: 'hidden' } : undefined}>
-          <div className="mb-4 max-w-[520px] mx-auto px-2">
-            <Narration entry={lastDm} onOpen={openChat} />
+          <div className="mb-7 max-w-[520px] mx-auto px-2">
+            <Narration {...story} onOpen={openChat} />
           </div>
           <div className="flex items-end justify-between gap-2">
             <div className="flex flex-col gap-3 w-[84px] realm-lift">

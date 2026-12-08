@@ -5,10 +5,10 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { dieFace } from './textures';
 import { INK, ramp } from './toon';
+import { THROW_SECONDS } from '../board';
 
 const SIZE = 0.85;
 const REST_Y = 0.03 + SIZE / 2;
-const DURATION = 1.5;
 
 // BoxGeometry's faces are +x, -x, +y, -y, +z, -z. Opposite faces add up to 7.
 const FACE_VALUES = [2, 5, 1, 6, 3, 4];
@@ -75,7 +75,7 @@ export function Dice({ roll, onSettled }: { roll: { a: number; b: number; id: nu
     const th = throws.current;
     if (!th) return;
     clock.current += Math.min(dt, 0.1); // the first frame after a rest reports the whole rest
-    const t = Math.min(clock.current / DURATION, 1);
+    const t = Math.min(clock.current / THROW_SECONDS, 1);
     const ease = 1 - (1 - t) ** 3;
     th.forEach((d, k) => {
       const m = meshes.current[k];

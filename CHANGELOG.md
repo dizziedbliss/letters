@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Gold & Glory has sound: a lo-fi loop, dice clacks and a coin chime, each with a switch in the table menu.
 - Games door: Gold & Glory, a 3D fantasy board game for the two of you at `/games/realm`, each on your own phone (cel-shaded board, dice that tumble, pawn cats that hop square by square, a dungeon master who narrates and an opening story). Full rules: rent, doubles, the Dungeon, auctions, trades, mortgages, debts and bankruptcy, towers and keeps, two 16-card decks, and ending the tale early by counting the gold. The game is saved after every move, so closing or refreshing picks up where you were, and your partner's moves replay live. Chat and cat stickers cross the table. Needs migration `0016`.
 - The Games page is now one themed card per game; the jigsaw moved to its own page at `/games/jigsaw`. Migration `0017` points its notification there (without it the notification opens the Games page).
 - Gold & Glory house rules: before a tale begins, pick starting gold, the wages for passing the inn and the Dungeon bribe, or one of three presets.
@@ -31,4 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Gold & Glory: your deeds open on the first tap.
+- Gold & Glory: the turn note now sits above the dungeon master, so the last move stays readable after the turn passes.
 - Notifications weren't being sent at all: the sender couldn't find the database address.

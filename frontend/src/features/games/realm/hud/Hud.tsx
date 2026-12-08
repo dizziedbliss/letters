@@ -4,6 +4,7 @@ import { deedsOf, type LogEntry, type Player, type RealmState } from '../game';
 import { Art, Sticker } from '../art/Art';
 import { MARKS, QUICK_STICKERS, STICKER_IDS } from '../art/symbols';
 import { MiniCard } from './Cards';
+import { isOn, setOn, type Channel } from '../sound';
 import { Sheet } from './Sheet';
 
 const num = (n: number) => n.toLocaleString();
@@ -125,6 +126,11 @@ export function TopCenter({ s, onLeave, onRestart, onTrade, onCall }: {
 }) {
   const clock = useClock(s.startedAt);
   const [menu, setMenu] = useState(false);
+  const [sound, setSound] = useState(() => ({ music: isOn('music'), sfx: isOn('sfx') }));
+  const flip = (c: Channel) => {
+    setOn(c, !sound[c]);
+    setSound({ ...sound, [c]: !sound[c] });
+  };
   return (
     <div className="relative flex flex-col items-center">
       <button onClick={() => setMenu((m) => !m)} className="realm-lift flex flex-col items-center pt-1" aria-label="Game menu">
@@ -137,6 +143,12 @@ export function TopCenter({ s, onLeave, onRestart, onTrade, onCall }: {
         <div className="realm-glass realm-fade-in rounded-2xl absolute top-[86px] z-40 flex flex-col w-[180px] py-2">
           {onTrade && <button className="realm-label text-[9px] text-left px-5 py-3 active:bg-white/5" onClick={() => { setMenu(false); onTrade(); }}>⇄ &nbsp;Trade</button>}
           {onCall && <button className="realm-label text-[9px] text-left px-5 py-3 active:bg-white/5" onClick={() => { setMenu(false); onCall(); }}>⚑ &nbsp;Count the gold</button>}
+          {([['music', 'Music'], ['sfx', 'Sounds']] as const).map(([c, label]) => (
+            <button key={c} className="realm-label text-[9px] flex justify-between px-5 py-3 active:bg-white/5" onClick={() => flip(c)} aria-pressed={sound[c]}>
+              <span>♪ &nbsp;{label}</span>
+              <span className={sound[c] ? 'text-[var(--realm-cyan)]' : 'opacity-40'}>{sound[c] ? 'On' : 'Off'}</span>
+            </button>
+          ))}
           <button className="realm-label text-[9px] text-left px-5 py-3 active:bg-white/5" onClick={() => { setMenu(false); onRestart(); }}>↺ &nbsp;New tale</button>
           <button className="realm-label text-[9px] text-left px-5 py-3 active:bg-white/5" onClick={onLeave}>← &nbsp;Leave table</button>
         </div>
@@ -145,15 +157,21 @@ export function TopCenter({ s, onLeave, onRestart, onTrade, onCall }: {
   );
 }
 
-/** The dungeon master's latest line, set in a storyteller's serif straight over the scene. */
-export function Narration({ entry, onOpen }: { entry: LogEntry | undefined; onOpen: () => void }) {
-  if (!entry) return null;
+/** The dungeon master's account of the last move, set in a storyteller's serif straight over the scene.
+ *  When the turn passes, that note goes above, so the move stays readable. */
+export function Narration({ turn, lines, onOpen }: { turn?: LogEntry; lines: LogEntry[]; onOpen: () => void }) {
+  if (!turn && !lines.length) return null;
   return (
-    <button onClick={onOpen} key={entry.id} className="realm-fade-in realm-lift w-full text-center">
+    <button onClick={onOpen} className="realm-lift w-full text-center">
+      {turn && <span key={turn.id} className="realm-fade-in realm-label text-[8px] text-[var(--realm-lilac)] block mb-2.5">{turn.text}</span>}
       <span className="realm-label text-[8px] opacity-55 flex items-center justify-center gap-3">
         <span className="h-px w-8 bg-current opacity-60" />The dungeon master<span className="h-px w-8 bg-current opacity-60" />
       </span>
-      <span className="realm-serif italic text-[19px] leading-[1.25] mt-1.5 block">{entry.text}</span>
+      {lines.map((e, i) => (
+        <span key={e.id} className={`realm-fade-in realm-serif italic leading-[1.25] mt-1.5 block ${i < lines.length - 1 ? 'text-[15px] text-white/60' : 'text-[19px]'}`}>
+          {e.text}
+        </span>
+      ))}
     </button>
   );
 }
@@ -163,6 +181,7 @@ export function CardFan({ s, who, onOpen }: { s: RealmState; who: number; onOpen
   const deeds = deedsOf(s, who);
   const [at, setAt] = useState(0);
   const start = useRef<number | null>(null);
+  const swiped = useRef(false);
   const i = deeds.length ? at % deeds.length : 0;
 
   if (!deeds.length) {
@@ -175,16 +194,26 @@ export function CardFan({ s, who, onOpen }: { s: RealmState; who: number; onOpen
   const order = deeds.map((_, k) => deeds[(i + k) % deeds.length]).slice(0, 3);
   return (
     <div
-      className="relative w-[96px] h-[124px] touch-pan-y"
-      onPointerDown={(e) => { start.current = e.clientX; }}
-      onPointerUp={(e) => {
-        if (start.current == null) return;
-        const dx = e.clientX - start.current;
-        start.current = null;
-        if (dx < -24) setAt(i + 1);
-        else if (dx > 24) setAt(i - 1 + deeds.length);
-        else onOpen(deeds[i]);
+      className="relative w-[96px] h-[124px] touch-none cursor-pointer"
+      onPointerDown={(e) => {
+        start.current = e.clientX;
+        swiped.current = false;
       }}
+      onPointerUp={(e) => {
+        const dx = start.current == null ? 0 : e.clientX - start.current;
+        start.current = null;
+        if (Math.abs(dx) <= 24) return;
+        swiped.current = true;
+        setAt(dx < 0 ? i + 1 : i - 1 + deeds.length);
+      }}
+      // open on the click, not the pointerup: opening early let the tap's own click land on the backdrop and shut it
+      onClick={() => {
+        if (!swiped.current) onOpen(deeds[i]);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') onOpen(deeds[i]);
+      }}
+      tabIndex={0}
       role="button"
       aria-label={`Your deeds: ${deeds.length}. Swipe to browse, tap to open.`}
     >
