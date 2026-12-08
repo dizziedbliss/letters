@@ -105,13 +105,25 @@ function side(a: Pt, b: Pt, n: Pt, sign: Edge, size: number): string {
   );
 }
 
+/** The four edges of the cut at (r,c): top, right, bottom, left. */
+function edgesOf({ cols, rows, h, v }: Cut, r: number, c: number): [Edge, Edge, Edge, Edge] {
+  return [
+    r === 0 ? 0 : ((-v[r - 1][c]) as Edge),
+    c === cols - 1 ? 0 : h[r][c],
+    r === rows - 1 ? 0 : v[r][c],
+    c === 0 ? 0 : ((-h[r][c - 1]) as Edge),
+  ];
+}
+
+/** Whether piece (r,c) physically fits the slot (sr,sc): same tabs, sockets and flat sides. */
+export function fits(cut: Cut, r: number, c: number, sr: number, sc: number): boolean {
+  const slot = edgesOf(cut, sr, sc);
+  return edgesOf(cut, r, c).every((e, i) => e === slot[i]);
+}
+
 /** The CSS `clip-path: path(...)` outline of piece (r,c), in pixels, for a cell of `size` px. */
 export function piecePath(cut: Cut, r: number, c: number, size: number): string {
-  const { cols, rows, h, v } = cut;
-  const top: Edge = r === 0 ? 0 : ((-v[r - 1][c]) as Edge);
-  const right: Edge = c === cols - 1 ? 0 : h[r][c];
-  const bottom: Edge = r === rows - 1 ? 0 : v[r][c];
-  const left: Edge = c === 0 ? 0 : ((-h[r][c - 1]) as Edge);
+  const [top, right, bottom, left] = edgesOf(cut, r, c);
 
   const o = PAD * size;
   const tl = { x: o, y: o };

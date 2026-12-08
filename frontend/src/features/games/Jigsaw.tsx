@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { JigsawGame, JigsawStats } from '../../utils/api';
 import { Scoreboard } from './Scoreboard';
 import type { LiveStatus } from '../../lib/live';
-import { PAD, isBig, tableFor, piecePath, type Cut, type PieceDto } from './jigsaw';
+import { PAD, fits, isBig, tableFor, piecePath, type Cut, type PieceDto } from './jigsaw';
 import type { JigsawEvent } from './useJigsawRoom';
 import { useZoomPan } from './useZoomPan';
 
@@ -416,10 +416,10 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
     cancelAnimationFrame(scroller.current);
     if (!d) return;
     const p = pieces[d.id];
-    // Dropped over the board: click into the nearest slot, right or wrong, unless one's already there
+    // Dropped over the board: click into the nearest slot if its shape fits (right place or not) and it's free
     const sx = Math.round(d.x) + 0; // + 0 turns -0 into 0
     const sy = Math.round(d.y) + 0;
-    const snaps = inSlot(sx, sy, cut) && !pieces.some((q) => q.id !== d.id && q.x === sx && q.y === sy);
+    const snaps = inSlot(sx, sy, cut) && fits(cut, p.row, p.col, sy, sx) && !pieces.some((q) => q.id !== d.id && q.x === sx && q.y === sy);
     const x = snaps ? sx : d.x;
     const y = snaps ? sy : d.y;
     const placed = snaps && sx === p.col && sy === p.row;
