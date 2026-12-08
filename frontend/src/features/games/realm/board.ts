@@ -74,8 +74,6 @@ export const TILES: Tile[] = [
 ];
 
 export const DUNGEON = 10;
-export const PASS_START = 200;
-
 /** One label per kind, for cards and tile faces. */
 export const KIND_LABEL: Record<TileKind, string> = {
   start: 'Start',

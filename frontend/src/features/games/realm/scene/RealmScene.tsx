@@ -138,6 +138,18 @@ function Redraw() {
   return null;
 }
 
+/** Compile the shaders of everything, hidden dice included, in the background: the first throw
+ *  otherwise freezes the page while it happens. */
+function Warmup() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  useEffect(() => {
+    gl.compileAsync(scene, camera).catch(() => {}); // failing only means compiling on first sight
+  }, [gl, scene, camera]);
+  return null;
+}
+
 export function RealmScene({ state, reactions, onTileTap, onDiceSettled, onArrived, touring }: {
   state: RealmState;
   reactions: [Reaction | null, Reaction | null];
@@ -158,6 +170,10 @@ export function RealmScene({ state, reactions, onTileTap, onDiceSettled, onArriv
   return (
     <Canvas
       flat
+      // three's shader error check stalls the page the first time each shader draws: keep it for dev
+      onCreated={({ gl }) => {
+        gl.debug.checkShaderErrors = import.meta.env.DEV;
+      }}
       frameloop={awake ? 'always' : 'demand'}
       dpr={[1, phone ? 1.5 : 1.75]}
       camera={{ fov: FOV, near: 0.5, far: 200, position: lookFrom(40, new THREE.Vector3()).slice(0, 3) as [number, number, number] }}
@@ -189,6 +205,7 @@ export function RealmScene({ state, reactions, onTileTap, onDiceSettled, onArriv
       <Rig chasing={moving} touring={touring} focus={focus} />
       {awake && <Governor />}
       <Redraw />
+      <Warmup />
     </Canvas>
   );
 }

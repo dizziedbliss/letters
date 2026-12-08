@@ -1,4 +1,5 @@
-import { JAIL_POSITION, PASS_GO_AMOUNT } from '../../constants/game.constants';
+import { JAIL_POSITION } from '../../constants/game.constants';
+import { rulesOf } from '../houseRules';
 import {
   DeckName,
   GameEventCue,
@@ -50,7 +51,7 @@ export const movePlayerTo = (
     collectGo && direction === MoveDirection.Forward && nextPosition < player.position;
 
   if (passesGo) {
-    nextState = creditFromBank(nextState, playerId, PASS_GO_AMOUNT, 'passing Start');
+    nextState = creditFromBank(nextState, playerId, rulesOf(nextState).wages, 'passing Start');
     // The trip past the start is worth recording as well as paying.
     nextState = updatePlayer(nextState, playerId, (currentPlayer) => ({
       ...currentPlayer,

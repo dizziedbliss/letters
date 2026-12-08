@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { realmApi, type RealmChatDto } from '../../../utils/api';
 import { usePresenceRoom } from '../usePresenceRoom';
+import type { HouseRules } from './engine/types/game.interfaces';
 import { fromDoc, newDoc, reduce, replay, toDoc, type Action, type LogEntry, type RealmDoc, type RealmState } from './game';
 
 /** What travels on the "realm" channel: nudges only. The table itself is read from the database. */
@@ -190,9 +191,9 @@ export function useRealmGame(myName: string | null, onReact: (sticker: string, s
   );
 
   /** Start a new tale (replacing the one on the table). */
-  const begin = useCallback(async () => {
+  const begin = useCallback(async (rules: HouseRules) => {
     const people = online.current ? await realmApi.players() : [{ id: '', name: 'Max' }, { id: '', name: 'Saumi' }];
-    const fresh = reduce(fromDoc(newDoc([people[0].name, people[1].name])), { type: 'start', now: Date.now() });
+    const fresh = reduce(fromDoc(newDoc([people[0].name, people[1].name], rules)), { type: 'start', now: Date.now() });
     if (!online.current) {
       localStorage.removeItem(LOCAL_KEY);
       setChat([]);

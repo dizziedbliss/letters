@@ -10,7 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Games door: Gold & Glory, a 3D fantasy board game for the two of you at `/games/realm`, each on your own phone (cel-shaded board, dice that tumble, pawn cats that hop square by square, a dungeon master who narrates and an opening story). Full rules: rent, doubles, the Dungeon, auctions, trades, mortgages, debts and bankruptcy, towers and keeps, two 16-card decks, and ending the tale early by counting the gold. The game is saved after every move, so closing or refreshing picks up where you were, and your partner's moves replay live. Chat and cat stickers cross the table. Needs migration `0016`.
-- Gold & Glory and Jigsaw each have their own themed card on the Games page; the Jigsaw card is the photo picker.
+- The Games page is now one themed card per game; the jigsaw moved to its own page at `/games/jigsaw`. Migration `0017` points its notification there (without it the notification opens the Games page).
+- Gold & Glory house rules: before a tale begins, pick starting gold, the wages for passing the inn and the Dungeon bribe, or one of three presets.
+- Gold & Glory: no more freeze on the first dice throw.
 - Jigsaws of about 100, 200, 500 and 1000 pieces, and a warning when the photo is too small.
 - Jigsaw: loose pieces are tipped in one heap, pieces have a bevelled shine, pieces click into any slot their shape fits (right place or not) and can be pulled out again, an OUTLINES toggle shows the cuts, and the game uses the whole screen.
 - Jigsaw zoom: mouse wheel, pinch or the − / FIT / + buttons, and drag the empty table to move around.

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { KIND_LABEL, REALMS, TILES, type Tile } from '../board';
 import type { RealmState } from '../game';
-import type { DeckCard } from '../engine/types/game.interfaces';
+import { rulesOf } from '../engine/rules/houseRules';
+import type { DeckCard, HouseRules } from '../engine/types/game.interfaces';
 import { Art } from '../art/Art';
 import { MARKS } from '../art/symbols';
 
@@ -62,14 +63,14 @@ function Row({ k, v, strong }: { k: string; v: ReactNode; strong?: boolean }) {
   );
 }
 
-const ABOUT: Partial<Record<Tile['kind'], string>> = {
-  start: 'Every time you pass the inn, the guild pays your wages: 200 gp.',
+const about = ({ wages, bail }: HouseRules): Partial<Record<Tile['kind'], string>> => ({
+  start: `Every time you pass the inn, the guild pays your wages: ${wages} gp.`,
   fate: 'Draw from the Wild Magic deck. The weave is fickle.',
   bounty: 'Draw from the Guild Bounty deck. Coin, debts, and favours.',
-  dungeon: 'Thrown in here? Roll doubles, pay 50 gp, or show a Writ of Pardon. Just passing? You’re only visiting.',
+  dungeon: `Thrown in here? Roll doubles, pay ${bail} gp, or show a Writ of Pardon. Just passing? You’re only visiting.`,
   rest: 'A quiet fire. Nothing happens here, and that’s the charm.',
   seized: 'The Watch drags you straight to the Dungeon. You don’t pass the inn.',
-};
+});
 
 const CARD = 'realm-paper realm-card-in relative overflow-hidden rounded-[3px] shadow-[0_30px_80px_rgba(4,3,20,0.75)]';
 
@@ -104,7 +105,7 @@ export function SiteCard({ tile, state, children }: { tile: number; state: Realm
           </>
         )}
         {t.kind === 'tax' && <p className="realm-serif text-[18px] leading-snug mt-1">The crown takes {t.tax} gp from whoever stops here.</p>}
-        {ABOUT[t.kind] && <p className="realm-serif text-[18px] leading-snug mt-1">{ABOUT[t.kind]}</p>}
+        {about(rulesOf(state.engine))[t.kind] && <p className="realm-serif text-[18px] leading-snug mt-1">{about(rulesOf(state.engine))[t.kind]}</p>}
 
         {t.price && (
           <div className="mt-4 pt-3 border-t border-[var(--realm-ink)]/15 flex items-center justify-between realm-label text-[8px]">

@@ -292,8 +292,19 @@ export interface ThemeConfig {
 
 // -- Root state --------------------------------------------------------------
 
+/** The money settings picked before a game starts. */
+export interface HouseRules {
+  startingGold: number;
+  /** Paid for passing Start. */
+  wages: number;
+  /** The price of walking out of the Dungeon. */
+  bail: number;
+}
+
 export interface GameState {
   version: number;
+  /** Absent in games saved before these could be chosen: they play by the defaults. */
+  rules?: HouseRules;
   id: GameId;
   name: string;
   themeId: ThemeId;
@@ -367,6 +378,7 @@ export interface CreatePlayerInput {
 }
 
 export interface CreateGameInput {
+  rules?: HouseRules;
   gameId?: GameId;
   name?: string;
   playerConfigs: CreatePlayerInput[];
