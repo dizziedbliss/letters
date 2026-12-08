@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Jigsaws of about 100, 200, 500 and 1000 pieces, and a warning when the photo is too small.
+- Jigsaw: loose pieces are tipped in one heap, pieces have a bevelled shine, pieces click into any slot their shape fits (right place or not) and can be pulled out again, an OUTLINES toggle shows the cuts, and the game uses the whole screen.
+- Jigsaw zoom: mouse wheel, pinch or the − / FIT / + buttons, and drag the empty table to move around.
+- Together jigsaws keep score: pieces each of you placed (this puzzle and ever), who did more, "on a roll", and a day streak.
+- You see each other's cursor (or finger) on the together jigsaw. Big puzzles and scores need migration `0015`.
 - Games door: a jigsaw. Pick a photo from your device, choose how many pieces, and drag them into place. Play it alone, or together: the other person gets a notification and sees your pieces move live, and a piece one of you is holding can't be grabbed by the other. Needs migration `0014`. After choosing a photo you can pick its shape (as is, square, tall, wide), zoom and drag it to choose what gets cut, and the page shows whether the other person is on it right now. "Copy join link" gives a link anyone signed in can open to land in the puzzle.
 - Opening a link while signed out now takes you to that page after you sign in, instead of the hub.
 - Letters opened on 6 December 2026 show confetti and a birthday greeting.

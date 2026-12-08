@@ -6,12 +6,14 @@ export type JigsawEvent =
   | { type: 'grab'; piece: number }
   | { type: 'move'; piece: number; x: number; y: number }
   | { type: 'drop'; piece: number; x: number; y: number; placed: boolean }
+  /** Where their finger or mouse is on the table. */
+  | { type: 'cursor'; x: number; y: number }
   /** Someone started a new puzzle: fetch it. */
   | { type: 'fresh' };
 
 type Listener = (e: JigsawEvent) => void;
 
-const EVENTS = ['grab', 'move', 'drop', 'fresh'] as const;
+const EVENTS = ['grab', 'move', 'drop', 'cursor', 'fresh'] as const;
 const HEARTBEAT_MS = 8000;
 const GONE_MS = 20000; // no sign of them for this long = they left
 
@@ -49,7 +51,7 @@ export function useJigsawRoom(active: boolean, myName: string | null) {
     };
     handlers.bye = () => setPartner(null);
     // any live move also proves they're around
-    for (const type of ['grab', 'move', 'drop'] as const) {
+    for (const type of ['grab', 'move', 'drop', 'cursor'] as const) {
       const fn = handlers[type];
       handlers[type] = (p) => {
         fn(p);

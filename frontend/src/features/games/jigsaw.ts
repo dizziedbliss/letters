@@ -11,17 +11,42 @@ export interface Cut {
   h: Edge[][];
   /** v[r][c]: the edge between piece (r,c) and (r+1,c), as seen from (r,c). */
   v: Edge[][];
+  /** Which side of the board the heap of loose pieces is on (older puzzles: below). */
+  dump?: Dump;
 }
+
+export type Dump = 'right' | 'below';
 
 /** A piece's box extends this far (in cells) past its cell on every side, to hold its tabs. */
 export const PAD = 0.3;
 
-/** Loose pieces are laid out on a loose grid this many cells apart, then nudged and shuffled. */
-const SLOT = 0.9;
-const perRow = (cols: number) => Math.floor((cols - 0.3) / SLOT) + 1;
+export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
-/** Height of the pile area under the board, in cells: enough for every piece to have its own spot. */
-export const trayFor = (cols: number, rows: number) => Math.ceil((cols * rows) / perRow(cols)) * SLOT + 0.7;
+/** Too many pieces for light-and-shadow on each one. */
+export const isBig = (pieces: number) => pieces > 64;
+
+/**
+ * The table, in cells measured from the board's top-left: where the heap of loose pieces sits
+ * and how far the table reaches. The same on every device, so positions can be shared.
+ */
+export function tableFor(cols: number, rows: number, dump: Dump = 'below') {
+  const room = isBig(cols * rows) ? 2.5 : 0.4; // spare table around the edges, for sorting
+  const area = cols * rows * (isBig(cols * rows) ? 0.6 : 0.8); // less than a cell each: they overlap
+  let heap;
+  if (dump === 'right') {
+    const h = Math.max(rows, Math.sqrt(area));
+    heap = { x: cols + 0.6, y: 0, w: Math.max(2.4, area / h), h };
+  } else {
+    heap = { x: 0, y: rows + 0.6, w: cols, h: Math.max(2, area / cols) };
+  }
+  return {
+    heap,
+    left: -room,
+    top: -0.3,
+    right: Math.max(cols, heap.x + heap.w) + room,
+    bottom: Math.max(rows, heap.y + heap.h) + room,
+  };
+}
 
 /** One piece as saved and shared: where it sits, in cells from the board's top-left. */
 export interface PieceDto {
@@ -33,37 +58,27 @@ export interface PieceDto {
 }
 
 /** The part of a cut that has to be saved (cols and rows are stored beside it). */
-export type CutDto = Pick<Cut, 'h' | 'v'>;
+export type CutDto = Pick<Cut, 'h' | 'v' | 'dump'>;
 
-/**
- * All pieces spread out under the board (id = row * cols + col). Every piece gets its own spot
- * on a loose grid, in random order, so neighbours in the picture aren't neighbours on the table.
- */
-export function scatter(cols: number, rows: number): PieceDto[] {
-  const n = cols * rows;
-  const per = perRow(cols);
-  const slots = Array.from({ length: n }, (_, i) => i);
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [slots[i], slots[j]] = [slots[j], slots[i]];
-  }
-  const jitter = () => (Math.random() - 0.5) * 0.2;
-  return Array.from({ length: n }, (_, id) => {
-    const slot = slots[id];
-    return {
-      row: Math.floor(id / cols),
-      col: id % cols,
-      x: -0.3 + (slot % per) * ((cols - 0.3) / Math.max(1, per - 1)) + jitter(),
-      y: rows + 0.5 + Math.floor(slot / per) * SLOT + jitter(),
-      placed: false,
-    };
-  });
+/** Every piece tipped into one heap beside the board, in no order (id = row * cols + col). */
+export function scatter(cols: number, rows: number, dump: Dump): PieceDto[] {
+  const { heap } = tableFor(cols, rows, dump);
+  // leans towards the middle, like something poured out of a box
+  const poured = () => (Math.random() + Math.random() + Math.random() * 2) / 4;
+  return Array.from({ length: cols * rows }, (_, id) => ({
+    row: Math.floor(id / cols),
+    col: id % cols,
+    x: heap.x + poured() * Math.max(0, heap.w - 1),
+    y: heap.y + poured() * Math.max(0, heap.h - 1),
+    placed: false,
+  }));
 }
 
 const flip = (): Edge => (Math.random() < 0.5 ? 1 : -1);
 
-export function makeCut(cols: number, rows: number): Cut {
+export function makeCut(cols: number, rows: number, dump: Dump): Cut {
   return {
+    dump,
     cols,
     rows,
     h: Array.from({ length: rows }, () => Array.from({ length: cols - 1 }, flip)),
@@ -92,13 +107,25 @@ function side(a: Pt, b: Pt, n: Pt, sign: Edge, size: number): string {
   );
 }
 
+/** The four edges of the cut at (r,c): top, right, bottom, left. */
+function edgesOf({ cols, rows, h, v }: Cut, r: number, c: number): [Edge, Edge, Edge, Edge] {
+  return [
+    r === 0 ? 0 : ((-v[r - 1][c]) as Edge),
+    c === cols - 1 ? 0 : h[r][c],
+    r === rows - 1 ? 0 : v[r][c],
+    c === 0 ? 0 : ((-h[r][c - 1]) as Edge),
+  ];
+}
+
+/** Whether piece (r,c) physically fits the slot (sr,sc): same tabs, sockets and flat sides. */
+export function fits(cut: Cut, r: number, c: number, sr: number, sc: number): boolean {
+  const slot = edgesOf(cut, sr, sc);
+  return edgesOf(cut, r, c).every((e, i) => e === slot[i]);
+}
+
 /** The CSS `clip-path: path(...)` outline of piece (r,c), in pixels, for a cell of `size` px. */
 export function piecePath(cut: Cut, r: number, c: number, size: number): string {
-  const { cols, rows, h, v } = cut;
-  const top: Edge = r === 0 ? 0 : ((-v[r - 1][c]) as Edge);
-  const right: Edge = c === cols - 1 ? 0 : h[r][c];
-  const bottom: Edge = r === rows - 1 ? 0 : v[r][c];
-  const left: Edge = c === 0 ? 0 : ((-h[r][c - 1]) as Edge);
+  const [top, right, bottom, left] = edgesOf(cut, r, c);
 
   const o = PAD * size;
   const tl = { x: o, y: o };
@@ -139,11 +166,20 @@ export const SHAPES: { id: Shape; label: string }[] = [
   { id: 'wide', label: 'WIDE' },
 ];
 
-/** Rows for a puzzle `cols` wide, in the chosen shape (the photo's own shape for 'photo'). */
-export function rowsFor(cols: number, shape: Shape, w: number, h: number): number {
+/** Small sizes are "this many pieces wide"; big ones are "about this many pieces". */
+export const SIZES = [3, 4, 5, 6, 100, 200, 500, 1000] as const;
+export type Size = (typeof SIZES)[number];
+
+export function gridFor(size: Size, shape: Shape, w: number, h: number): { cols: number; rows: number } {
   const ratio = shape === 'square' ? 1 : shape === 'portrait' ? 3 / 4 : shape === 'wide' ? 4 / 3 : w / h; // width / height
-  return Math.min(8, Math.max(2, Math.round(cols / ratio)));
+  const big = size > 8;
+  const within = (n: number) => Math.min(big ? 50 : 8, Math.max(2, Math.round(n)));
+  const cols = big ? within(Math.sqrt(size * ratio)) : size;
+  return { cols, rows: within(big ? size / cols : cols / ratio) };
 }
+
+/** Photo pixels each piece should get to still look sharp. */
+export const SHARP_PX = 80;
 
 /** The part of the photo (w x h px) a frame of this width/height ratio shows. */
 export function cropRect(w: number, h: number, aspect: number, crop: Crop | null) {
@@ -165,7 +201,9 @@ export async function cropToBoard(file: Blob, cols: number, rows: number, crop: 
   const bmp = await createImageBitmap(file); // applies the photo's rotation (EXIF) for us
   try {
     const { sx, sy, sw, sh } = cropRect(bmp.width, bmp.height, cols / rows, crop);
-    const outW = Math.min(1600, Math.round(sw));
+    // up to 100px a piece, so big puzzles stay sharp; longest side 4000 (50 wide x SHARP_PX)
+    const want = Math.max(1600, cols * 100, rows * 100);
+    const outW = Math.round(Math.min(sw, Math.min(want, 4000) * Math.min(1, cols / rows)));
     const outH = Math.round((outW * rows) / cols);
     const canvas = document.createElement('canvas');
     canvas.width = outW;

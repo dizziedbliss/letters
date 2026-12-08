@@ -5,13 +5,11 @@ import { Jigsaw, type CoopLink } from '../features/games/Jigsaw';
 import { CropFrame } from '../features/games/CropFrame';
 import { useJigsawRoom } from '../features/games/useJigsawRoom';
 import {
-  SHAPES, cropToBoard, makeCut, rowsFor, scatter,
-  type Crop, type Cut, type PieceDto, type Shape,
+  SHAPES, SHARP_PX, SIZES, cropRect, cropToBoard, gridFor, isBig, makeCut, scatter,
+  type Crop, type Cut, type PieceDto, type Shape, type Size,
 } from '../features/games/jigsaw';
 import { jigsawApi, myName, type JigsawGame } from '../utils/api';
 import { resolveMedia, uploadBlob } from '../lib/media';
-
-const SIZES = [3, 4, 5, 6] as const;
 
 /** What's on the board right now. */
 type Playing =
@@ -27,7 +25,7 @@ export const GamesPage: React.FC = () => {
   const { send: roomSend, listen: roomListen } = room;
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<{ url: string; w: number; h: number } | null>(null);
-  const [cols, setCols] = useState<(typeof SIZES)[number]>(4);
+  const [size, setSize] = useState<Size>(4);
   const [shape, setShape] = useState<Shape>('photo');
   const [crop, setCrop] = useState<Crop | null>(null);
   const [game, setGame] = useState<Playing | null>(null);
@@ -100,6 +98,7 @@ export const GamesPage: React.FC = () => {
       send: roomSend,
       listen: roomListen,
       save: (piece, x, y, placed) => jigsawApi.move(gameId, piece, x, y, placed),
+      stats: () => jigsawApi.stats(gameId),
       refetch: async () => {
         const g = await jigsawApi.current();
         if (g && g.id !== gameId) openSaved(g, gameId).catch(() => {}); // a newer puzzle replaced this one
@@ -124,7 +123,13 @@ export const GamesPage: React.FC = () => {
     img.src = url;
   };
 
-  const rows = preview ? rowsFor(cols, shape, preview.w, preview.h) : cols;
+  const { cols, rows } = gridFor(size, shape, preview?.w ?? 1, preview?.h ?? 1);
+  // how many photo pixels each piece gets with the current crop
+  const pxPerPiece = preview ? cropRect(preview.w, preview.h, cols / rows, crop).sw / cols : 0;
+  const blurry = preview !== null && pxPerPiece < SHARP_PX;
+
+  // a wide screen has room beside the board for the heap; a phone has it underneath
+  const dumpHere = () => (window.innerWidth > window.innerHeight ? 'right' : 'below');
 
   const startSolo = async (round = 0) => {
     if (!file) return;
@@ -132,7 +137,8 @@ export const GamesPage: React.FC = () => {
     setError(null);
     try {
       const { url } = await cropToBoard(file, cols, rows, crop);
-      setGame({ mode: 'solo', url: track(url), cut: makeCut(cols, rows), pieces: scatter(cols, rows), round });
+      const dump = dumpHere();
+      setGame({ mode: 'solo', url: track(url), cut: makeCut(cols, rows, dump), pieces: scatter(cols, rows, dump), round });
     } catch {
       setError('Could not cut that photo. Try a different one.');
     } finally {
@@ -146,10 +152,11 @@ export const GamesPage: React.FC = () => {
     setError(null);
     try {
       const { url, blob } = await cropToBoard(file, cols, rows, crop);
-      const cut = makeCut(cols, rows);
-      const pieces = scatter(cols, rows);
+      const dump = dumpHere();
+      const cut = makeCut(cols, rows, dump);
+      const pieces = scatter(cols, rows, dump);
       const image = await uploadBlob(blob, `games/${crypto.randomUUID()}.jpg`);
-      const id = await jigsawApi.start({ cols, rows, cut: { h: cut.h, v: cut.v }, image, pieces });
+      const id = await jigsawApi.start({ cols, rows, cut: { h: cut.h, v: cut.v, dump }, image, pieces });
       room.send({ type: 'fresh' });
       setGame({ mode: 'together', id, url: track(url), cut, pieces, elapsedMs: 0 });
     } catch {
@@ -201,7 +208,7 @@ export const GamesPage: React.FC = () => {
           backgroundSize: '36px 36px',
         }}
       />
-      <div className="relative z-10 max-w-3xl mx-auto px-5 py-5">
+      <div className={`relative z-10 mx-auto px-5 py-5 ${game ? 'max-w-none' : 'max-w-3xl'}`}>
         <header className="flex items-center justify-between font-mono text-[11px] tracking-[0.18em]">
           <button
             type="button"
@@ -240,6 +247,7 @@ export const GamesPage: React.FC = () => {
               elapsedMs={game.mode === 'together' ? game.elapsedMs : 0}
               coop={coop}
               live={room.status}
+              partnerName={room.partner?.name}
               onAgain={game.mode === 'solo' ? () => startSolo(game.round + 1) : undefined}
               onNewPhoto={() => setGame(null)}
             />
@@ -307,23 +315,34 @@ export const GamesPage: React.FC = () => {
               <legend className="font-mono text-[11px] tracking-[0.2em] text-ink/60 mb-2">SIZE</legend>
               <div className="flex flex-wrap gap-2">
                 {SIZES.map((n) => {
-                  const pieces = preview ? n * rowsFor(n, shape, preview.w, preview.h) : null;
+                  const g = gridFor(n, shape, preview?.w ?? 1, preview?.h ?? 1);
                   return (
                     <button
                       key={n}
                       type="button"
-                      aria-pressed={cols === n}
+                      aria-pressed={size === n}
                       onClick={() => {
-                        setCols(n);
+                        setSize(n);
                         setCrop(null);
                       }}
-                      className={chip(cols === n)}
+                      className={chip(size === n)}
                     >
-                      {pieces ? `${pieces} PIECES` : `${n} WIDE`}
+                      {preview ? `${g.cols * g.rows} PIECES` : n > 8 ? `${n} PIECES` : `${n} WIDE`}
                     </button>
                   );
                 })}
               </div>
+              {(blurry || isBig(cols * rows)) && (
+                <p
+                  role="status"
+                  className={`mt-3 font-mono text-[11px] leading-relaxed ${blurry ? 'text-red-700' : 'text-ink/60'}`}
+                >
+                  {blurry ? 'This photo will look blurry at this size. ' : ''}
+                  For {cols * rows} pieces, use a photo of at least {cols * SHARP_PX} × {rows * SHARP_PX} px
+                  {preview ? ` (yours gives ${Math.round(pxPerPiece * cols)} × ${Math.round(pxPerPiece * rows)} here).` : '.'}
+                  {isBig(cols * rows) ? ' Big ones are easier on a laptop or tablet.' : ''}
+                </p>
+              )}
             </fieldset>
 
             {error && (

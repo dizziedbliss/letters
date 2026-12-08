@@ -27,12 +27,13 @@ select get_jigsaw() -> 'pieces' -> 0 as piece0;
 select move_piece(:'id', 0, 0.2, -0.1, true);
 select get_jigsaw() -> 'pieces' -> 0 as piece0;
 
-\echo '--- 4. refused: claiming a far-off spot, a piece that does not exist, off the table, a placed piece moving (expect 3 errors, then x still 0)'
+\echo '--- 4. refused: claiming a far-off spot, a piece that does not exist, off the table, (expect 3 errors; piece 0 was pulled out again, so x=5)'
 select move_piece(:'id', 1, 3, 3, true);
 select move_piece(:'id', 9, 0, 0, false);
 select move_piece(:'id', 1, 99, 0, false);
 select move_piece(:'id', 0, 5, 5, false);
 select get_jigsaw() -> 'pieces' -> 0 ->> 'x' as piece0_x;
+select move_piece(:'id', 0, 0, 0, true); -- back in
 
 \echo '--- 5. direct writes and signed out are refused (expect an insert error, 0 rows deleted, an anon error)'
 insert into jigsaws (cols, rows, cut, image, pieces) values (2, 2, '{}', 'games/y.jpg', '[]');
@@ -49,7 +50,7 @@ select get_jigsaw() ->> 'duration_ms' is null as still_running;
 select move_piece(:'id', 3, 1.1, 0.9, true);
 select get_jigsaw() ->> 'duration_ms' is not null as finished;
 
-\echo '--- 7. a finished puzzle ignores moves (expect no error, no change)'
+\echo '--- 7. a finished puzzle refuses moves (expect an error, no change)'
 select move_piece(:'id', 3, 5, 5, false);
 select get_jigsaw() -> 'pieces' -> 3 ->> 'placed' as piece3_placed;
 

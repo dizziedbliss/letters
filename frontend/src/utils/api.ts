@@ -521,6 +521,11 @@ export interface JigsawGame {
   durationMs: number | null;
 }
 
+export interface JigsawStats {
+  people: { mine: boolean; name: string; here: number; total: number; days: number }[];
+  run: { mine: boolean; count: number } | null;
+}
+
 export const jigsawApi = {
   current: async (): Promise<JigsawGame | null> => {
     const { data, error } = await supabase.rpc('get_jigsaw');
@@ -552,5 +557,13 @@ export const jigsawApi = {
   move: async (game: string, piece: number, x: number, y: number, placed: boolean): Promise<void> => {
     const { error } = await supabase.rpc('move_piece', { p_game: game, p_piece: piece, p_x: x, p_y: y, p_placed: placed });
     if (error) throw error;
+  },
+  stats: async (game: string): Promise<JigsawStats> => {
+    const { data, error } = await supabase.rpc('get_jigsaw_stats', {
+      p_game: game,
+      p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    if (error) throw error;
+    return data as JigsawStats;
   },
 };

@@ -262,6 +262,14 @@ function rpc(name: string, args: Row, me: string | null): Response {
       duration_ms: g.finishedAt ? g.finishedAt - g.startedAt : null,
     });
   }
+  // one demo account, so every piece counts as yours
+  if (name === 'get_jigsaw_stats') {
+    const n = readJigsaw()?.pieces.filter((p) => p.placed).length ?? 0;
+    return json({
+      people: n ? [{ mine: true, name: 'You', here: n, total: n, days: 1 }] : [],
+      run: n ? { mine: true, count: n } : null,
+    });
+  }
   if (name === 'start_jigsaw') {
     const id = crypto.randomUUID();
     writeJigsaw({
@@ -273,7 +281,7 @@ function rpc(name: string, args: Row, me: string | null): Response {
   if (name === 'move_piece') {
     const g = readJigsaw();
     const i = args.p_piece as number;
-    if (!g || g.id !== args.p_game || g.finishedAt || !g.pieces[i] || g.pieces[i].placed) return json(null, 204);
+    if (!g || g.id !== args.p_game || g.finishedAt || !g.pieces[i]) return json(null, 204);
     const pc = g.pieces[i];
     if (args.p_placed) {
       if (Math.abs((args.p_x as number) - pc.col) > 0.5 || Math.abs((args.p_y as number) - pc.row) > 0.5) {
@@ -281,7 +289,7 @@ function rpc(name: string, args: Row, me: string | null): Response {
       }
       Object.assign(pc, { x: pc.col, y: pc.row, placed: true });
     } else {
-      Object.assign(pc, { x: args.p_x, y: args.p_y });
+      Object.assign(pc, { x: args.p_x, y: args.p_y, placed: false });
     }
     if (g.pieces.every((q) => q.placed)) g.finishedAt = Date.now();
     writeJigsaw(g);
