@@ -36,6 +36,9 @@ select move_piece(:'id', 1, 10, 10, false);
 select get_jigsaw() -> 'pieces' -> 1 ->> 'placed' as piece1_placed;
 select e ->> 'here' as here from jsonb_array_elements(get_jigsaw_stats(:'id', 'UTC') -> 'people') e where (e ->> 'mine')::boolean;
 
+\echo '--- 4c. two pieces, one slot (expect an error: piece 3 cannot join piece 2)'
+select move_piece(:'id', 3, 2, 0, false);
+
 \echo '--- 5. no direct writes (expect an error), anon refused (error)'
 insert into jigsaw_places values (gen_random_uuid(), 0, :'max');
 reset role;

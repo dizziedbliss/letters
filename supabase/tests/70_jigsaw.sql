@@ -50,7 +50,7 @@ select get_jigsaw() ->> 'duration_ms' is null as still_running;
 select move_piece(:'id', 3, 1.1, 0.9, true);
 select get_jigsaw() ->> 'duration_ms' is not null as finished;
 
-\echo '--- 7. a finished puzzle ignores moves (expect no error, no change)'
+\echo '--- 7. a finished puzzle refuses moves (expect an error, no change)'
 select move_piece(:'id', 3, 5, 5, false);
 select get_jigsaw() -> 'pieces' -> 3 ->> 'placed' as piece3_placed;
 

@@ -201,9 +201,9 @@ export async function cropToBoard(file: Blob, cols: number, rows: number, crop: 
   const bmp = await createImageBitmap(file); // applies the photo's rotation (EXIF) for us
   try {
     const { sx, sy, sw, sh } = cropRect(bmp.width, bmp.height, cols / rows, crop);
-    // up to 100px a piece, so big puzzles stay sharp; longest side 3200 (phones struggle past that)
+    // up to 100px a piece, so big puzzles stay sharp; longest side 4000 (50 wide x SHARP_PX)
     const want = Math.max(1600, cols * 100, rows * 100);
-    const outW = Math.round(Math.min(sw, (want > 3200 ? 3200 : want) * Math.min(1, cols / rows)));
+    const outW = Math.round(Math.min(sw, Math.min(want, 4000) * Math.min(1, cols / rows)));
     const outH = Math.round((outW * rows) / cols);
     const canvas = document.createElement('canvas');
     canvas.width = outW;

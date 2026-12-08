@@ -56,8 +56,11 @@ begin
   end if;
 
   select * into g from public.jigsaws where id = p_game for update;
-  if not found or g.finished_at is not null then
-    return; -- replaced by a newer puzzle, or already done: nothing to move
+  if not found then
+    return; -- replaced by a newer puzzle: nothing to move
+  end if;
+  if g.finished_at is not null then
+    raise exception 'already finished'; -- the caller then reloads what is really saved
   end if;
   if p_piece < 0 or p_piece >= jsonb_array_length(g.pieces) then
     raise exception 'no such piece';
@@ -74,6 +77,16 @@ begin
     pc := pc || jsonb_build_object('x', (pc ->> 'col')::int, 'y', (pc ->> 'row')::int, 'placed', true);
   else
     pc := pc || jsonb_build_object('x', p_x, 'y', p_y, 'placed', false); -- may be pulling it back out
+  end if;
+
+  -- one piece to a slot, even when you both drop into it at the same moment
+  if (pc ->> 'x')::real = floor((pc ->> 'x')::real) and (pc ->> 'y')::real = floor((pc ->> 'y')::real)
+     and (pc ->> 'x')::real between 0 and g.cols - 1 and (pc ->> 'y')::real between 0 and g.rows - 1
+     and exists (
+       select 1 from jsonb_array_elements(g.pieces) with ordinality o(e, i)
+       where o.i - 1 <> p_piece
+         and (o.e ->> 'x')::real = (pc ->> 'x')::real and (o.e ->> 'y')::real = (pc ->> 'y')::real) then
+    raise exception 'that slot is taken';
   end if;
 
   update public.jigsaws

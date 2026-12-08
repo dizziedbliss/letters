@@ -243,6 +243,18 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
     };
   }, [coop, placedCount]);
 
+  // Take the saved state as the truth (except the piece in our hand)
+  const syncFromServer = useCallback(() => {
+    coop
+      ?.refetch()
+      .then((g) => {
+        if (!g || g.id !== coop.gameId) return;
+        const mine = drag.current?.id;
+        setPieces((ps) => ps.map((p) => (p.id === mine || !g.pieces[p.id] ? p : { ...p, ...g.pieces[p.id], z: inSlot(g.pieces[p.id].x, g.pieces[p.id].y, cut) ? 1 : p.z })));
+      })
+      .catch(() => {});
+  }, [coop, cut]);
+
   // Their moves
   useEffect(() => {
     if (!coop) return;
@@ -250,7 +262,10 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       window.clearTimeout(holdTimers.current.get(id));
       holdTimers.current.set(
         id,
-        window.setTimeout(() => setHeld((h) => new Set([...h].filter((n) => n !== id))), HOLD_MS),
+        window.setTimeout(() => {
+          setHeld((h) => new Set([...h].filter((n) => n !== id)));
+          syncFromServer(); // their drop never arrived: see where the piece really is
+        }, HOLD_MS),
       );
     };
     const timers = holdTimers.current;
@@ -291,19 +306,7 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       timers.clear();
       setHeld(new Set()); // their release timers are gone, so don't leave anything locked
     };
-  }, [coop, cut]);
-
-  // Take the saved state as the truth (except the piece in our hand)
-  const syncFromServer = useCallback(() => {
-    coop
-      ?.refetch()
-      .then((g) => {
-        if (!g || g.id !== coop.gameId) return;
-        const mine = drag.current?.id;
-        setPieces((ps) => ps.map((p) => (p.id === mine || !g.pieces[p.id] ? p : { ...p, ...g.pieces[p.id], z: inSlot(g.pieces[p.id].x, g.pieces[p.id].y, cut) ? 1 : p.z })));
-      })
-      .catch(() => {});
-  }, [coop, cut]);
+  }, [coop, cut, syncFromServer]);
 
   // Coming back to the tab: catch up on anything missed while the phone slept
   useEffect(() => {
