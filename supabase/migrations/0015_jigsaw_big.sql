@@ -67,17 +67,13 @@ begin
   end if;
 
   pc := g.pieces -> p_piece;
-  if (pc ->> 'placed')::boolean then
-    return; -- already in place for good
-  end if;
-
   if p_placed then
     if abs(p_x - (pc ->> 'col')::real) > 0.5 or abs(p_y - (pc ->> 'row')::real) > 0.5 then
       raise exception 'that piece does not go there';
     end if;
     pc := pc || jsonb_build_object('x', (pc ->> 'col')::int, 'y', (pc ->> 'row')::int, 'placed', true);
   else
-    pc := pc || jsonb_build_object('x', p_x, 'y', p_y);
+    pc := pc || jsonb_build_object('x', p_x, 'y', p_y, 'placed', false); -- may be pulling it back out
   end if;
 
   update public.jigsaws
@@ -117,6 +113,9 @@ begin
     and not (old.pieces -> (n.i - 1)::int ->> 'placed')::boolean
     and auth.uid() is not null
   on conflict do nothing;
+  -- pulled back out: it no longer counts for anyone
+  delete from public.jigsaw_places p
+  where p.game_id = new.id and not (new.pieces -> p.piece ->> 'placed')::boolean;
   return new;
 end;
 $$;

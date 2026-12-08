@@ -30,6 +30,12 @@ insert into jigsaw_places values (gen_random_uuid(), 0, :'max', now() - interval
 set role authenticated;
 select jsonb_pretty(get_jigsaw_stats(:'id', 'Asia/Kolkata') -> 'people');
 
+\echo '--- 4b. Max pulls piece 1 back out (expect placed=false, his here=1)'
+select set_config('request.jwt.claim.sub', :'max', false) \gset
+select move_piece(:'id', 1, 10, 10, false);
+select get_jigsaw() -> 'pieces' -> 1 ->> 'placed' as piece1_placed;
+select e ->> 'here' as here from jsonb_array_elements(get_jigsaw_stats(:'id', 'UTC') -> 'people') e where (e ->> 'mine')::boolean;
+
 \echo '--- 5. no direct writes (expect an error), anon refused (error)'
 insert into jigsaw_places values (gen_random_uuid(), 0, :'max');
 reset role;

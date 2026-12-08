@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-const MAX = 2.5;
+const MAX = 3;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 interface Options {
@@ -16,8 +16,8 @@ interface Options {
 }
 
 /**
- * Zoom for a scrolling box: pinch, ctrl+wheel (a trackpad pinch) and buttons, always keeping
- * the spot under the fingers still. One finger / scroll wheel pans natively.
+ * Zoom for a scrolling box: mouse wheel, pinch and buttons, always keeping the spot under the
+ * pointer or fingers still. One finger pans natively; a mouse drags the empty table.
  * The content is scaled with a CSS transform, so zooming redraws nothing.
  */
 export function useZoomPan({ w, h, min, initial, onPinch }: Options) {
@@ -38,10 +38,11 @@ export function useZoomPan({ w, h, min, initial, onPinch }: Options) {
       const fx = clientX === undefined ? el.clientWidth / 2 : clientX - r.left;
       const fy = clientY === undefined ? el.clientHeight / 2 : clientY - r.top;
       const next = clamp(c.scale * factor, c.min, MAX);
-      // where that point is on the table, allowing for the margin that centres a small table
+      // where that point is on the table, allowing for the margins that centre a small table
       const left = Math.max(0, (el.clientWidth - c.w * c.scale) / 2);
+      const top = Math.max(0, (el.clientHeight - c.h * c.scale) / 2);
       const x = (el.scrollLeft + fx - dx - left) / c.scale;
-      const y = (el.scrollTop + fy - dy) / c.scale;
+      const y = (el.scrollTop + fy - dy - top) / c.scale;
       anchor.current = { x, y, fx, fy };
       c.scale = next;
       setChosen(next);
@@ -57,7 +58,7 @@ export function useZoomPan({ w, h, min, initial, onPinch }: Options) {
     if (!el || !a) return;
     const left = Math.max(0, (el.clientWidth - w * scale) / 2);
     el.scrollLeft = a.x * scale + left - a.fx;
-    el.scrollTop = a.y * scale - a.fy;
+    el.scrollTop = a.y * scale + Math.max(0, (el.clientHeight - h * scale) / 2) - a.fy;
   });
 
   // These need { passive: false } to stop the browser doing its own zoom, so no React props
@@ -87,9 +88,10 @@ export function useZoomPan({ w, h, min, initial, onPinch }: Options) {
       if (e.touches.length < 2) last = null;
     };
     const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return; // plain wheel scrolls
       e.preventDefault();
-      zoom(Math.exp(-clamp(e.deltaY, -50, 50) / 100), e.clientX, e.clientY);
+      const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; // some mice count in lines
+      // a trackpad pinch arrives as ctrl+wheel with small steps, so it counts for more
+      zoom(Math.exp(-clamp(px, -120, 120) / (e.ctrlKey ? 100 : 500)), e.clientX, e.clientY);
     };
     el.addEventListener('touchstart', start, { passive: false });
     el.addEventListener('touchmove', move, { passive: false });

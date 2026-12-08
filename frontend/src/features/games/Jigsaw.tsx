@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { JigsawGame, JigsawStats } from '../../utils/api';
 import { Scoreboard } from './Scoreboard';
 import type { LiveStatus } from '../../lib/live';
-import { PAD, isBig, sideFor, trayFor, piecePath, type Cut, type PieceDto } from './jigsaw';
+import { PAD, isBig, tableFor, piecePath, type Cut, type PieceDto } from './jigsaw';
 import type { JigsawEvent } from './useJigsawRoom';
 import { useZoomPan } from './useZoomPan';
 
@@ -66,19 +66,19 @@ interface PieceViewProps {
 const Piece = React.memo(function Piece({ id, url, cut, cell, row, col, left, top, z, placed, theirs }: PieceViewProps) {
   const { cols, rows } = cut;
   const size = (1 + 2 * PAD) * cell;
+  const path = piecePath(cut, row, col, cell);
   // shadows on hundreds of pieces make phones crawl
   const shadow = isBig(cols * rows) ? undefined : 'drop-shadow(0 2px 3px rgba(0,0,0,0.4))';
   return (
     <div
       data-piece={id}
-      className={`absolute ${placed ? 'pointer-events-none' : theirs ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'}`}
+      className={`absolute pointer-events-none ${theirs ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'}`}
       style={{
         left,
         top,
         width: size,
         height: size,
         zIndex: z,
-        pointerEvents: placed ? 'none' : undefined,
         transition: placed
           ? 'left 0.12s ease-out, top 0.12s ease-out'
           : theirs
@@ -88,35 +88,63 @@ const Piece = React.memo(function Piece({ id, url, cut, cell, row, col, left, to
       }}
     >
       <div
-        className="w-full h-full"
+        className="w-full h-full pointer-events-auto" // only the cut shape catches the pointer
         style={{
           touchAction: 'none', // a finger on a piece drags it; between pieces it scrolls
-          clipPath: `path('${piecePath(cut, row, col, cell)}')`,
-          backgroundImage: `url(${url})`,
-          backgroundSize: `${cols * cell}px ${rows * cell}px`,
-          backgroundPosition: `${(PAD - col) * cell}px ${(PAD - row) * cell}px`,
+          clipPath: `path('${path}')`,
+          backgroundImage: `linear-gradient(135deg, rgba(255,255,255,0.28), rgba(255,255,255,0) 45%, rgba(0,0,0,0.2)), url(${url})`,
+          backgroundSize: `100% 100%, ${cols * cell}px ${rows * cell}px`,
+          backgroundPosition: `0 0, ${(PAD - col) * cell}px ${(PAD - row) * cell}px`,
         }}
-      />
+      >
+        {/* a bevel: light catches the top-left edge, the bottom-right falls in shadow */}
+        <svg width={size} height={size} className="block" fill="none" aria-hidden="true">
+          <path d={path} stroke="rgba(0,0,0,0.5)" strokeWidth="3" transform="translate(-1.2 -1.2)" />
+          <path d={path} stroke="rgba(255,255,255,0.75)" strokeWidth="3" transform="translate(1.2 1.2)" />
+        </svg>
+      </div>
     </div>
+  );
+});
+
+/** The piece boundaries drawn on the empty board, for anyone who wants the help. */
+const Outlines = React.memo(function Outlines({ cut, cell }: { cut: Cut; cell: number }) {
+  return (
+    <svg width={cut.cols * cell} height={cut.rows * cell} fill="none" aria-hidden="true" className="block overflow-visible">
+      {Array.from({ length: cut.cols * cut.rows }, (_, id) => {
+        const r = Math.floor(id / cut.cols);
+        const c = id % cut.cols;
+        return (
+          <path
+            key={id}
+            d={piecePath(cut, r, c, cell)}
+            transform={`translate(${(c - PAD) * cell} ${(r - PAD) * cell})`}
+            stroke="rgba(17,17,20,0.28)"
+            vectorEffect="non-scaling-stroke"
+          />
+        );
+      })}
+    </svg>
   );
 });
 
 export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0, coop, partnerName, live, onAgain, onNewPhoto }) => {
   const { cols, rows } = cut;
   const areaRef = useRef<HTMLDivElement>(null);
-  const big = isBig(cols * rows);
   const pan = useRef<{ x: number; y: number } | null>(null); // mouse dragging the empty table
   const pointer = useRef({ x: 0, y: 0 });
   const scroller = useRef(0);
   const [width, setWidth] = useState(0);
   const [vh, setVh] = useState(() => window.innerHeight);
   const [pieces, setPieces] = useState<PieceState[]>(() =>
-    initial.map((p, id) => ({ ...p, id, z: p.placed ? 1 : 2 })),
+    // any order, so the heap isn't stacked row by row
+    initial.map((p, id) => ({ ...p, id, z: p.placed ? 1 : 2 + ((id * 7919) % initial.length) })),
   );
+  const [outlines, setOutlines] = useState(false);
   /** Pieces the other person is holding right now */
   const [held, setHeld] = useState<ReadonlySet<number>>(new Set());
-  const zTop = useRef(2);
-  const drag = useRef<{ id: number; grabX: number; grabY: number; x: number; y: number; from: { x: number; y: number }; sent: number } | null>(null);
+  const zTop = useRef(2 + initial.length);
+  const drag = useRef<{ id: number; grabX: number; grabY: number; x: number; y: number; from: { x: number; y: number; placed: boolean }; sent: number } | null>(null);
   const holdTimers = useRef(new Map<number, number>());
   const [theirCursor, setTheirCursor] = useState<{ x: number; y: number } | null>(null);
   const cursorTimer = useRef<number | undefined>(undefined);
@@ -129,20 +157,19 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
   const placedCount = pieces.filter((p) => p.placed).length;
   const done = placedCount === pieces.length;
 
-  const tray = trayFor(cols, rows);
   const cell = CELL;
-  const side = sideFor(cols, rows);
-  const areaW = (cols + 2 * side + 0.8) * cell;
-  const areaH = (rows + tray + 0.6) * cell;
-  const bx = (areaW - cols * cell) / 2;
-  const by = 0.3 * cell;
+  const table = tableFor(cols, rows, cut.dump);
+  const areaW = (table.right - table.left) * cell;
+  const areaH = (table.bottom - table.top) * cell;
+  const bx = -table.left * cell;
+  const by = -table.top * cell;
   // never past what the server accepts (see move_piece), or the drop would not be saved
-  const xMin = Math.max(-bx / cell, -44.9);
-  const xMax = Math.min((areaW - bx) / cell - 1, 94.9);
-  const yMax = Math.min(areaH / cell - 0.3 - 1, 149.9);
+  const xMin = Math.max(table.left, -44.9);
+  const xMax = Math.min(table.right - 1, 94.9);
+  const yMax = Math.min(table.bottom - 1, 149.9);
 
-  const boxMax = Math.max(320, vh - (coop ? 265 : 200)); // leaves room for the scores
-  const whole = width ? Math.min(width / areaW, boxMax / areaH, 120 / CELL) : 1; // everything on screen
+  const boxH = Math.max(320, vh - (coop ? 235 : 170)); // the rest of the screen
+  const whole = width ? Math.min(width / areaW, boxH / areaH, 160 / CELL) : 1; // everything on screen
   // opens showing the whole table; zoom in from there
   const { view: viewRef, scale, zoom, fit } = useZoomPan({
     w: areaW,
@@ -235,17 +262,17 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       if (e.type === 'grab') {
         const z = ++zTop.current;
         setHeld((h) => new Set(h).add(e.piece));
-        setPieces((ps) => ps.map((p) => (p.id === e.piece && !p.placed ? { ...p, z } : p)));
+        setPieces((ps) => ps.map((p) => (p.id === e.piece ? { ...p, z, placed: false } : p)));
         freeLater(e.piece);
       } else if (e.type === 'move') {
-        setPieces((ps) => ps.map((p) => (p.id === e.piece && !p.placed ? { ...p, x: e.x, y: e.y } : p)));
+        setPieces((ps) => ps.map((p) => (p.id === e.piece ? { ...p, x: e.x, y: e.y, placed: false } : p)));
         freeLater(e.piece);
       } else {
         window.clearTimeout(timers.get(e.piece));
         setHeld((h) => new Set([...h].filter((n) => n !== e.piece)));
         setPieces((ps) =>
           ps.map((p) =>
-            p.id === e.piece && !p.placed
+            p.id === e.piece
               ? { ...p, x: e.x, y: e.y, placed: e.placed, z: e.placed ? 1 : p.z }
               : p,
           ),
@@ -304,9 +331,9 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
     pan.current = null;
     cancelAnimationFrame(scroller.current);
     if (!d) return;
-    const { x, y } = d.from;
-    setPieces((ps) => ps.map((q) => (q.id === d.id ? { ...q, x, y } : q)));
-    coop?.send({ type: 'drop', piece: d.id, x, y, placed: false });
+    const { x, y, placed } = d.from;
+    setPieces((ps) => ps.map((q) => (q.id === d.id ? { ...q, x, y, placed, z: placed ? 1 : q.z } : q)));
+    coop?.send({ type: 'drop', piece: d.id, x, y, placed });
   };
 
   // One set of handlers on the table, so a piece's props don't change when something else moves
@@ -321,7 +348,7 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       }
       return;
     }
-    if (!p || p.placed || held.has(p.id)) return;
+    if (!p || done || held.has(p.id)) return; // a finished puzzle stays put
     const rect = areaRef.current!.getBoundingClientRect();
     el.setPointerCapture(e.pointerId);
     pointer.current = { x: e.clientX, y: e.clientY };
@@ -329,13 +356,13 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       id: p.id,
       grabX: ((e.clientX - rect.left) / scale - bx) / cell - p.x,
       grabY: ((e.clientY - rect.top) / scale - by) / cell - p.y,
-      from: { x: p.x, y: p.y },
+      from: { x: p.x, y: p.y, placed: p.placed },
       x: p.x,
       y: p.y,
       sent: 0,
     };
     const z = ++zTop.current;
-    setPieces((ps) => ps.map((q) => (q.id === p.id ? { ...q, z } : q)));
+    setPieces((ps) => ps.map((q) => (q.id === p.id ? { ...q, z, placed: false } : q)));
     coop?.send({ type: 'grab', piece: p.id });
     scroller.current = requestAnimationFrame(autoScroll);
   };
@@ -346,7 +373,7 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
     if (!d) return;
     const rect = areaRef.current!.getBoundingClientRect();
     d.x = clamp(((pointer.current.x - rect.left) / scale - bx) / cell - d.grabX, xMin, xMax);
-    d.y = clamp(((pointer.current.y - rect.top) / scale - by) / cell - d.grabY, -0.3, yMax);
+    d.y = clamp(((pointer.current.y - rect.top) / scale - by) / cell - d.grabY, table.top, yMax);
     const { id, x, y } = d;
     setPieces((ps) => ps.map((q) => (q.id === id ? { ...q, x, y } : q)));
     if (coop && performance.now() - d.sent > MOVE_MS) {
@@ -408,10 +435,19 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
         {reconnecting && <span className="text-red-700">RECONNECTING…</span>}
         <span>{fmt(shown)}</span>
       </div>
-      {stats && <Scoreboard stats={stats} />}
+      {/* holds its place, so the table doesn't jump when the first scores arrive */}
+      {coop && <div className="min-h-[62px]">{stats && <Scoreboard stats={stats} />}</div>}
 
       <div className="flex items-center justify-end gap-2 mb-2 font-mono text-[11px] tracking-[0.15em]">
-        <span className="mr-auto text-ink/50">PINCH, DOUBLE-TAP OR CTRL+SCROLL TO ZOOM</span>
+        <span className="mr-auto text-ink/50 hidden sm:inline">SCROLL OR PINCH TO ZOOM · DRAG THE TABLE TO MOVE</span>
+        <button
+          type="button"
+          aria-pressed={outlines}
+          onClick={() => setOutlines((o) => !o)}
+          className={`h-10 px-3 border cursor-pointer ${outlines ? 'bg-ink text-white border-ink' : 'bg-white border-ink/25 hover:border-ink'}`}
+        >
+          OUTLINES
+        </button>
         {[
           { label: 'Zoom out', text: '−', run: () => zoom(1 / 1.4) },
           { label: 'Show whole table', text: 'FIT', run: fit },
@@ -432,11 +468,11 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       <div
         ref={viewRef}
         onScroll={follow}
-        className="w-full overflow-auto overscroll-contain border border-ink/15"
-        style={{ height: big ? boxMax : areaH * whole + 2, touchAction: 'pan-x pan-y' }}
+        className="flex w-full overflow-auto overscroll-contain border border-ink/15"
+        style={{ height: boxH, touchAction: 'pan-x pan-y' }}
       >
         {/* takes up the scaled size, so the box knows how far it can scroll */}
-        <div className="mx-auto overflow-clip" style={{ width: areaW * scale, height: areaH * scale }}>
+        <div className="m-auto shrink-0 overflow-clip" style={{ width: areaW * scale, height: areaH * scale }}>
           <div
             ref={areaRef}
             onPointerDown={down}
@@ -457,6 +493,11 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
                 className="absolute border-2 border-dashed border-ink/25 bg-white"
                 style={{ left: bx, top: by, width: cols * cell, height: rows * cell }}
               />
+              {outlines && (
+                <div className="absolute pointer-events-none" style={{ left: bx, top: by }}>
+                  <Outlines cut={cut} cell={cell} />
+                </div>
+              )}
 
               {pieces.map((p) => (
                 <Piece

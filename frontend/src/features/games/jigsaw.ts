@@ -11,24 +11,40 @@ export interface Cut {
   h: Edge[][];
   /** v[r][c]: the edge between piece (r,c) and (r+1,c), as seen from (r,c). */
   v: Edge[][];
+  /** Which side of the board the heap of loose pieces is on (older puzzles: below). */
+  dump?: Dump;
 }
+
+export type Dump = 'right' | 'below';
 
 /** A piece's box extends this far (in cells) past its cell on every side, to hold its tabs. */
 export const PAD = 0.3;
 
-/** Loose pieces are laid out on a loose grid this many cells apart, then nudged and shuffled. */
-const slotFor = (n: number) => (isBig(n) ? 1.5 : 0.9); // big ones leave gaps, to scroll by
-/** How far the loose pieces spread past each side of the board, in cells (big ones only, or the pile gets endless). */
-export const sideFor = (cols: number, rows: number) => (isBig(cols * rows) ? cols * 0.75 : 0);
-const spreadFor = (cols: number, rows: number) => cols + 2 * sideFor(cols, rows) - 0.3;
-const perRow = (cols: number, rows: number) => Math.floor(spreadFor(cols, rows) / slotFor(cols * rows)) + 1;
-
-/** Too many pieces to fit on one screen: the board scrolls and zooms. */
+/** Too many pieces for light-and-shadow on each one. */
 export const isBig = (pieces: number) => pieces > 64;
 
-/** Height of the pile area under the board, in cells: enough for every piece to have its own spot. */
-export const trayFor = (cols: number, rows: number) =>
-  Math.ceil((cols * rows) / perRow(cols, rows)) * slotFor(cols * rows) + 0.7;
+/**
+ * The table, in cells measured from the board's top-left: where the heap of loose pieces sits
+ * and how far the table reaches. The same on every device, so positions can be shared.
+ */
+export function tableFor(cols: number, rows: number, dump: Dump = 'below') {
+  const room = isBig(cols * rows) ? 2.5 : 0.4; // spare table around the edges, for sorting
+  const area = cols * rows * (isBig(cols * rows) ? 0.6 : 0.8); // less than a cell each: they overlap
+  let heap;
+  if (dump === 'right') {
+    const h = Math.max(rows, Math.sqrt(area));
+    heap = { x: cols + 0.6, y: 0, w: Math.max(2.4, area / h), h };
+  } else {
+    heap = { x: 0, y: rows + 0.6, w: cols, h: Math.max(2, area / cols) };
+  }
+  return {
+    heap,
+    left: -room,
+    top: -0.3,
+    right: Math.max(cols, heap.x + heap.w) + room,
+    bottom: Math.max(rows, heap.y + heap.h) + room,
+  };
+}
 
 /** One piece as saved and shared: where it sits, in cells from the board's top-left. */
 export interface PieceDto {
@@ -40,37 +56,27 @@ export interface PieceDto {
 }
 
 /** The part of a cut that has to be saved (cols and rows are stored beside it). */
-export type CutDto = Pick<Cut, 'h' | 'v'>;
+export type CutDto = Pick<Cut, 'h' | 'v' | 'dump'>;
 
-/**
- * All pieces spread out under the board (id = row * cols + col). Every piece gets its own spot
- * on a loose grid, in random order, so neighbours in the picture aren't neighbours on the table.
- */
-export function scatter(cols: number, rows: number): PieceDto[] {
-  const n = cols * rows;
-  const per = perRow(cols, rows);
-  const slots = Array.from({ length: n }, (_, i) => i);
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [slots[i], slots[j]] = [slots[j], slots[i]];
-  }
-  const jitter = () => (Math.random() - 0.5) * 0.2;
-  return Array.from({ length: n }, (_, id) => {
-    const slot = slots[id];
-    return {
-      row: Math.floor(id / cols),
-      col: id % cols,
-      x: -0.3 - sideFor(cols, rows) + (slot % per) * (spreadFor(cols, rows) / Math.max(1, per - 1)) + jitter(),
-      y: rows + 0.5 + Math.floor(slot / per) * slotFor(n) + jitter(),
-      placed: false,
-    };
-  });
+/** Every piece tipped into one heap beside the board, in no order (id = row * cols + col). */
+export function scatter(cols: number, rows: number, dump: Dump): PieceDto[] {
+  const { heap } = tableFor(cols, rows, dump);
+  // leans towards the middle, like something poured out of a box
+  const poured = () => (Math.random() + Math.random() + Math.random() * 2) / 4;
+  return Array.from({ length: cols * rows }, (_, id) => ({
+    row: Math.floor(id / cols),
+    col: id % cols,
+    x: heap.x + poured() * Math.max(0, heap.w - 1),
+    y: heap.y + poured() * Math.max(0, heap.h - 1),
+    placed: false,
+  }));
 }
 
 const flip = (): Edge => (Math.random() < 0.5 ? 1 : -1);
 
-export function makeCut(cols: number, rows: number): Cut {
+export function makeCut(cols: number, rows: number, dump: Dump): Cut {
   return {
+    dump,
     cols,
     rows,
     h: Array.from({ length: rows }, () => Array.from({ length: cols - 1 }, flip)),
