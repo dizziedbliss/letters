@@ -27,6 +27,7 @@ function App() {
           <Route path="/write/intro" element={guard(<pages.builder />)} />
           <Route path="/write" element={guard(<pages.write />)} />
           <Route path="/games" element={guard(<pages.games />)} />
+          <Route path="/games/realm" element={guard(<pages.realm />)} />
         </Routes>
       </Suspense>
     </ErrorBoundary>

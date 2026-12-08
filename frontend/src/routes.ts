@@ -12,6 +12,7 @@ const loaders = {
   builder: () => import('./pages/IntroBuilderPage'),
   write: () => import('./pages/WritePage'),
   games: () => import('./pages/GamesPage'),
+  realm: () => import('./pages/RealmPage'),
 };
 
 type Page = keyof typeof loaders;
@@ -36,6 +37,7 @@ export const pages = {
   builder: lazy(() => load('builder')),
   write: lazy(() => load('write')),
   games: lazy(() => load('games')),
+  realm: lazy(() => load('realm')),
 };
 
 // Most specific first
@@ -45,6 +47,7 @@ const BY_PATH: [string, Page][] = [
   ['/letters', 'intro'],
   ['/write/intro', 'builder'],
   ['/write', 'write'],
+  ['/games/realm', 'realm'],
   ['/games', 'games'],
   ['/home', 'home'],
 ];

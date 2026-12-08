@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Games door: Gold & Glory, a 3D fantasy board game prototype at `/games/realm` (cel-shaded board, dice that tumble, pawn cats that hop square by square, a dungeon master who narrates, chat, and cat-sticker reactions). For now both seats are played on one screen with a simplified rules loop; real rules and live play between two phones come next.
 - Jigsaws of about 100, 200, 500 and 1000 pieces, and a warning when the photo is too small.
 - Jigsaw: loose pieces are tipped in one heap, pieces have a bevelled shine, pieces click into any slot their shape fits (right place or not) and can be pulled out again, an OUTLINES toggle shows the cuts, and the game uses the whole screen.
 - Jigsaw zoom: mouse wheel, pinch or the − / FIT / + buttons, and drag the empty table to move around.
