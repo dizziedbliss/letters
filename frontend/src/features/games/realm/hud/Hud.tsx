@@ -125,10 +125,9 @@ export function TopCenter({ s, onLeave, onRestart, onTrade, onCall }: {
 }) {
   const clock = useClock(s.startedAt);
   const [menu, setMenu] = useState(false);
-  const [asking, setAsking] = useState(false); // a new tale wipes this one, so ask twice
   return (
     <div className="relative flex flex-col items-center">
-      <button onClick={() => { setMenu((m) => !m); setAsking(false); }} className="realm-lift flex flex-col items-center pt-1" aria-label="Game menu">
+      <button onClick={() => setMenu((m) => !m)} className="realm-lift flex flex-col items-center pt-1" aria-label="Game menu">
         <span className="realm-label text-[8px] opacity-60">Round {two(s.round)}</span>
         <span className="font-outfit font-light text-[19px] tracking-[0.22em] tabular-nums mt-1 pl-[0.22em]">{clock}</span>
         <span className="w-px h-8 mt-1.5 bg-gradient-to-b from-[var(--realm-lilac)] to-transparent" />
@@ -138,11 +137,7 @@ export function TopCenter({ s, onLeave, onRestart, onTrade, onCall }: {
         <div className="realm-glass realm-fade-in rounded-2xl absolute top-[86px] z-40 flex flex-col w-[180px] py-2">
           {onTrade && <button className="realm-label text-[9px] text-left px-5 py-3 active:bg-white/5" onClick={() => { setMenu(false); onTrade(); }}>⇄ &nbsp;Trade</button>}
           {onCall && <button className="realm-label text-[9px] text-left px-5 py-3 active:bg-white/5" onClick={() => { setMenu(false); onCall(); }}>⚑ &nbsp;Count the gold</button>}
-          {asking ? (
-            <button className="realm-label text-[9px] text-left px-5 py-3 text-[var(--realm-pink)] active:bg-white/5" onClick={() => { setMenu(false); setAsking(false); onRestart(); }}>↺ &nbsp;Yes, start over</button>
-          ) : (
-            <button className="realm-label text-[9px] text-left px-5 py-3 active:bg-white/5" onClick={() => setAsking(true)}>↺ &nbsp;New tale</button>
-          )}
+          <button className="realm-label text-[9px] text-left px-5 py-3 active:bg-white/5" onClick={() => { setMenu(false); onRestart(); }}>↺ &nbsp;New tale</button>
           <button className="realm-label text-[9px] text-left px-5 py-3 active:bg-white/5" onClick={onLeave}>← &nbsp;Leave table</button>
         </div>
       )}

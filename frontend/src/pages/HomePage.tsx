@@ -16,7 +16,7 @@ const DOORS = [
   { label: 'Letters', code: '01', note: 'READ // OPEN', icon: <IconLetter />, to: '/letters', tilt: -1.2 },
   { label: 'Write', code: '02', note: 'WRITE // SEND', icon: <IconWrite />, to: '/write', tilt: 0.9 },
   { label: 'Favourites', code: '03', note: 'ARCHIVE', icon: <IconStar />, tilt: 0.8, locked: true },
-  { label: 'Games', code: '04', note: 'PLAY // JIGSAW', icon: <IconPuzzle />, to: '/games', tilt: -0.9 },
+  { label: 'Games', code: '04', note: 'GOLD & GLORY // JIGSAW', icon: <IconPuzzle />, to: '/games', tilt: -0.9 },
   { label: 'Scrapbook', code: '05', note: 'BOARD', icon: <IconPin />, tilt: -0.6, locked: true },
   { label: 'Us', code: '06', note: 'STATUS', icon: <IconUs />, tilt: 1.1, locked: true },
 ] as const;

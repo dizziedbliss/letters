@@ -101,7 +101,7 @@
 /* Soft floating surface for menus and sheets: no border, just deep dark glass.
    No backdrop blur: blurring a live 3D canvas makes phones stutter. */
 .realm-glass {
-  background: rgba(14, 12, 40, 0.95);
+  background: rgba(14, 12, 40, 0.98);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
 

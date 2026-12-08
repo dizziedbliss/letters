@@ -135,6 +135,40 @@ describe('playing through the adapter', () => {
   });
 });
 
+describe('house rules', () => {
+  const rules = { startingGold: 700, wages: 400, bail: 200 };
+  const tale = () => reduce(fromDoc(newDoc(['Max', 'Saumi'], rules)), { type: 'start', now: 0 });
+
+  it('deals the chosen gold and pays the chosen wages for passing the inn', () => {
+    const s = tale();
+    expect(s.players.map((p) => p.gold)).toEqual([700, 700]);
+    // stand the player two squares short of the inn, then throw past it
+    const doc = wire(s);
+    const id = doc.engine.playerOrder[doc.engine.activePlayerIndex];
+    doc.engine.players[id].position = 38;
+    const after = land(reduce(fromDoc(doc), { type: 'roll', a: 1, b: 2 }));
+    expect(after.players[s.turn].gold).toBe(700 + 400);
+  });
+
+  it('charges the chosen bribe to leave the Dungeon', () => {
+    const doc = wire(tale());
+    const id = doc.engine.playerOrder[doc.engine.activePlayerIndex];
+    Object.assign(doc.engine.players[id], { inJail: true, position: 10 });
+    const s = fromDoc(doc);
+    const out = command(s, { type: GameCommandType.PayJailFine });
+    expect(out.players[s.turn].gold).toBe(700 - 200);
+  });
+
+  it('plays a tale saved before the rules could be chosen by the usual ones', () => {
+    const doc = wire(tale());
+    delete doc.engine.rules;
+    const id = doc.engine.playerOrder[doc.engine.activePlayerIndex];
+    doc.engine.players[id].position = 38;
+    const s = fromDoc(doc);
+    expect(land(reduce(s, { type: 'roll', a: 1, b: 2 })).players[s.turn].gold).toBe(700 + 200);
+  });
+});
+
 describe('two phones', () => {
   it('replays the other phone’s throw as the same beat, ending on the same table', () => {
     const watcher = started();

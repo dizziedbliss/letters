@@ -1,4 +1,5 @@
 import { STANDARD_RULESET_ID } from '../constants/board.constants';
+import { DEFAULT_RULES } from './houseRules';
 import { buildBoard } from '../themes/buildBoard.utils';
 import { playerColorForIndex } from '../themes/playerColors.constants';
 import { getThemeOrDefault } from '../themes/themes.registry';
@@ -6,7 +7,6 @@ import {
   GAME_STATE_VERSION,
   HOTELS_AVAILABLE,
   HOUSES_AVAILABLE,
-  STARTING_CASH,
 } from '../constants/game.constants';
 import {
   GameStatus,
@@ -144,7 +144,7 @@ const createPlayers = (input: CreateGameInput): Record<PlayerId, PlayerState> =>
         // players sharing a colour unrepresentable rather than merely refused.
         // The palette is one list for every edition - see playerColors.
         colorId: playerColorForIndex(index).id,
-        cash: STARTING_CASH,
+        cash: (input.rules ?? DEFAULT_RULES).startingGold,
         position: 0,
         inJail: false,
         jailTurnsServed: 0,
@@ -183,6 +183,7 @@ export const createGameState = (
 
   return {
     version: GAME_STATE_VERSION,
+    rules: input.rules ?? DEFAULT_RULES,
     id: input.gameId ?? randomUUID(),
     name,
     themeId: input.themeId,

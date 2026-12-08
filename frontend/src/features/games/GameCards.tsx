@@ -1,4 +1,4 @@
-// The two doors on the Games page, each dressed as its own game.
+// Each game's card, dressed as itself: the doors on the Games page.
 
 import { Sticker } from './realm/art/Art';
 import { PAD, piecePath, type Cut } from './jigsaw';
@@ -34,8 +34,8 @@ const PIECES = [
   { r: 1, c: 1, fill: '#ffd84d' },
 ] as const;
 
-/** Jigsaw: a puzzle on the table, one piece still loose. Tap to pick a photo; the piece drops in. */
-export function JigsawCard({ onOpen, chosen }: { onOpen: () => void; chosen: boolean }) {
+/** Jigsaw: a puzzle on the table, one piece still loose until `settled`. `label` says what a tap does. */
+export function JigsawCard({ onOpen, label, settled = false }: { onOpen: () => void; label: string; settled?: boolean }) {
   return (
     <button type="button" onClick={onOpen} className="game-card group relative flex w-full items-center gap-3 overflow-hidden text-left bg-brand-purple text-white px-6 py-5 cursor-pointer">
       <span className="flex-1 min-w-0">
@@ -43,7 +43,7 @@ export function JigsawCard({ onOpen, chosen }: { onOpen: () => void; chosen: boo
         <span className="block font-display uppercase text-5xl leading-none mt-2">Jigsaw</span>
         <span className="block font-body italic text-base mt-1.5 opacity-85">Pick a photo and we&rsquo;ll cut it up.</span>
         <span className="inline-block mt-4 bg-white text-ink font-mono text-[11px] tracking-[0.18em] px-3 py-2.5">
-          {chosen ? 'CHANGE PHOTO' : 'CHOOSE A PHOTO'} &rarr;
+          {label} &rarr;
         </span>
       </span>
       <svg viewBox="-8 -8 112 112" className="w-[116px] shrink-0 overflow-visible" aria-hidden="true">
@@ -59,7 +59,7 @@ export function JigsawCard({ onOpen, chosen }: { onOpen: () => void; chosen: boo
                 strokeWidth="1.5"
                 className={
                   loose
-                    ? `transition-transform duration-500 ease-[var(--ease-snap)] ${chosen ? '' : '[transform-box:fill-box] [translate:9px_9px] [rotate:14deg] group-hover:[translate:2px_2px] group-hover:[rotate:3deg]'} [transition-property:translate,rotate]`
+                    ? `transition-transform duration-500 ease-[var(--ease-snap)] ${settled ? '' : '[transform-box:fill-box] [translate:9px_9px] [rotate:14deg] group-hover:[translate:2px_2px] group-hover:[rotate:3deg]'} [transition-property:translate,rotate]`
                     : undefined
                 }
               />

@@ -24,7 +24,7 @@ export function Sheet({ over, title, onClose, tall, children, footer }: {
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label={title}
-        className={`realm-sheet-in realm-glass absolute inset-x-0 bottom-0 mx-auto max-w-[560px] rounded-t-[28px] flex flex-col max-h-[86%] ${tall ? 'h-[70%]' : ''}`}
+        className={`realm-sheet-in realm-glass absolute inset-x-0 bottom-0 mx-auto max-w-[560px] rounded-t-[28px] flex flex-col text-left max-h-[86%] ${tall ? 'h-[70%]' : ''}`}
       >
         <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/20" />
         <div className="flex items-end justify-between gap-3 px-5 pt-3 pb-3 shrink-0">

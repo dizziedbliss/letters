@@ -12,7 +12,9 @@ import {
 } from '../features/games/realm/hud/Hud';
 import { AuctionSheet, CallSheet, DebtSheet, OfferSheet, PlaceSheet, TradeSheet, WinScreen } from '../features/games/realm/hud/Rules';
 import { Intro } from '../features/games/realm/hud/Intro';
+import { SetupSheet } from '../features/games/realm/hud/Setup';
 import { Overlay } from '../features/games/realm/hud/Sheet';
+import { rulesOf } from '../features/games/realm/engine/rules/houseRules';
 import type { Reaction } from '../features/games/realm/scene/Pawn';
 import { myName } from '../utils/api';
 import '../features/games/realm/realm.css';
@@ -47,6 +49,7 @@ export default function RealmPage() {
   }, []);
 
   const game = useRealmGame(name, showReaction);
+  const [setup, setSetup] = useState(false); // the start screen's house rules
   const leave = () => go('/games', { label: 'Games', code: '04' });
 
   if (!game.state) {
@@ -65,36 +68,15 @@ export default function RealmPage() {
             <Sticker id="cat-happy" className="w-20 h-20" />
             <h1 className="realm-display text-[62px]">Gold &amp; Glory</h1>
             <p className="realm-serif italic text-[20px] opacity-80">Two adventurers, one realm, and every coin in it.</p>
-            <Begin onBegin={game.begin} />
+            <button className="realm-cta" onClick={() => setSetup(true)}>Begin the tale →</button>
             <button className="realm-link text-[var(--realm-text)]" onClick={leave}>Back to games</button>
           </div>
         )}
+        {setup && <SetupSheet replacing={false} onBegin={game.begin} onClose={() => setSetup(false)} />}
       </div>
     );
   }
   return <Table game={game} s={game.state} floaters={floaters} pops={pops} leave={leave} />;
-}
-
-/** Starting a tale talks to the database, so the button says when it's busy or couldn't. */
-function Begin({ onBegin }: { onBegin: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return (
-    <>
-      <button
-        className="realm-cta"
-        disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          setFailed(false);
-          onBegin().catch(() => setFailed(true)).finally(() => setBusy(false));
-        }}
-      >
-        {busy ? 'Lighting candles…' : 'Begin the tale →'}
-      </button>
-      {failed && <p className="realm-label text-[var(--realm-pink)]">Couldn’t start. Try again.</p>}
-    </>
-  );
 }
 
 function Table({ game, s, floaters, pops, leave }: {
@@ -119,6 +101,7 @@ function Table({ game, s, floaters, pops, leave }: {
   const [tray, setTray] = useState(false);
   const [allStickers, setAllStickers] = useState(false);
   const [trading, setTrading] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   // the opening story plays once per tale on each phone, before anyone has thrown
   const [toldAt, setToldAt] = useState(() => localStorage.getItem('realm-intro'));
   const touring = s.startedAt !== null && s.dice === null && s.call === null && toldAt !== String(s.startedAt);
@@ -192,7 +175,7 @@ function Table({ game, s, floaters, pops, leave }: {
           <TopCenter
             s={s}
             onLeave={leave}
-            onRestart={() => { game.begin().catch(() => {}); }}
+            onRestart={() => setRestarting(true)}
             onTrade={canTrade ? () => setTrading(true) : undefined}
             onCall={s.call === null && winner === null ? () => act({ type: 'call', by: seat }) : undefined}
           />
@@ -286,8 +269,9 @@ function Table({ game, s, floaters, pops, leave }: {
         {touring && <Intro names={[s.players[0].name, s.players[1].name]} onDone={endIntro} />}
 
         {ready && winner !== null && (
-          <WinScreen s={s} winner={winner} epilogue={lastDm?.text ?? ''} onAgain={() => { game.begin().catch(() => {}); }} onLeave={leave} />
+          <WinScreen s={s} winner={winner} epilogue={lastDm?.text ?? ''} onAgain={() => setRestarting(true)} onLeave={leave} />
         )}
+        {restarting && <SetupSheet replacing={winner === null} onBegin={game.begin} onClose={() => setRestarting(false)} />}
       </div>
     </div>
   );
@@ -346,7 +330,7 @@ function MainAction({ s, mine, send, act }: {
             onClick={() => send({ type: p.pardons ? GameCommandType.UseJailFreeCard : GameCommandType.PayJailFine })}
             className="realm-link realm-lift text-[var(--realm-text)] !text-[8px]"
           >
-            {p.pardons ? 'Show the writ' : 'Bribe the guard · 50 gp'}
+            {p.pardons ? 'Show the writ' : `Bribe the guard · ${rulesOf(s.engine).bail} gp`}
           </button>
         )}
         <button onClick={() => { buzz(15); act({ type: 'roll', a: die(), b: die() }); }} className="realm-lift flex flex-col items-center px-4 active:scale-90 transition-transform duration-100" aria-label={`Roll for ${p.name}`}>

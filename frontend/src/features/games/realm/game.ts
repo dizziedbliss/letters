@@ -7,15 +7,16 @@
 // move, so a phone can refresh at any moment and the other phone can replay the same beat.
 // Nothing here decides a rule.
 
-import { PASS_START, TILES, pathFrom } from './board';
+import { TILES, pathFrom } from './board';
 import { line } from './lore';
 import { getExpectedActorId, getAssetHolderId } from './engine/rules/actor.utils';
 import { createGameState, executeGameCommand } from './engine/rules/gameEngine';
 import { getNetWorth } from './engine/rules/holdings.utils';
+import { rulesOf } from './engine/rules/houseRules';
 import { getSiteActions } from './engine/rules/playerActions.utils';
 import { SeededRandomSource, type RandomSource } from './engine/rules/rng';
 import { CardEffectKind, GameCommandType, PendingDecisionType, TurnPhase } from './engine/types/game.enums';
-import type { DeckCard, GameState, PlayerId, RuntimeGameCommand } from './engine/types/game.interfaces';
+import type { DeckCard, GameState, HouseRules, PlayerId, RuntimeGameCommand } from './engine/types/game.interfaces';
 
 export interface Player {
   name: string;
@@ -218,12 +219,13 @@ export const replay = (shown: RealmState, doc: RealmDoc): RealmState =>
     ? project(doc, { held: shown.engine, phase: doc.move.rolled ? 'rolling' : 'moving', log: shown.log })
     : project(doc);
 
-export function newDoc(names: [string, string]): RealmDoc {
+export function newDoc(names: [string, string], rules?: HouseRules): RealmDoc {
   const engine = createGameState(
     {
       name: 'Gold & Glory',
       playerConfigs: names.map((name) => ({ name })),
       themeId: 'realm',
+      rules,
       createdAt: new Date().toISOString(),
     },
     new SeededRandomSource(Date.now() % 2147483647)
@@ -241,8 +243,9 @@ const narrateWalk = (before: GameState, after: GameState, path: number[]): strin
   const tile = TILES[path[path.length - 1]];
   const forward = (path[0] - me.position + 40) % 40 === 1;
   const passed = forward && path.includes(0);
+  const { wages } = rulesOf(before);
   const out: string[] = [];
-  if (passed) out.push(line('start', { p: me.name, g: PASS_START }));
+  if (passed) out.push(line('start', { p: me.name, g: wages }));
   const v = { p: me.name, o: other, t: tile.name };
   const owned = after.ownership[after.board[tile.i].id];
   const d = after.pendingDecision;
@@ -253,7 +256,7 @@ const narrateWalk = (before: GameState, after: GameState, path: number[]): strin
       if (!owned?.ownerPlayerId) out.push(line('land', v));
       else if (owned.ownerPlayerId === id) out.push(line('own', v));
       else {
-        const paid = me.cash + (passed ? PASS_START : 0) - after.players[id].cash;
+        const paid = me.cash + (passed ? wages : 0) - after.players[id].cash;
         const owed = d.type === PendingDecisionType.AssetLiquidation ? d.amountDue : paid;
         if (owed > 0) out.push(line('rent', { ...v, g: owed }));
         else out.push(line('land', v));
@@ -305,7 +308,7 @@ const narrateCommand = (before: GameState, after: GameState, command: RuntimeGam
       case GameCommandType.BuildHotel:
         return after.auctionState ? said : [line('keep', { t: tileOf(command.spaceId).name })];
       case GameCommandType.PayJailFine:
-        return [line('dungeonBail', { p: me.name })];
+        return [line('dungeonBail', { p: me.name, g: rulesOf(before).bail })];
       case GameCommandType.UseJailFreeCard:
         return [`${me.name} shows the Writ of Pardon. The jailer grumbles and opens the cell.`];
       case GameCommandType.EndTurn:
@@ -359,7 +362,11 @@ export function reduce(s: RealmState, a: Action): RealmState {
   switch (a.type) {
     case 'start':
       if (s.phase !== 'intro') return s;
-      return project({ ...doc, startedAt: a.now, log: grow(doc.log, [line('opening')]), move: null });
+    {
+      const { startingGold, wages, bail } = rulesOf(g);
+      const stakes = `The stakes: ${startingGold} gp each, ${wages} gp for passing the inn, ${bail} gp to bribe the jailer.`;
+      return project({ ...doc, startedAt: a.now, log: grow(doc.log, [stakes, line('opening')]), move: null });
+    }
 
     case 'roll': {
       if (s.phase !== 'roll') return s;

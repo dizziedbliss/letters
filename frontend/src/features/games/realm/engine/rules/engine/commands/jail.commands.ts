@@ -1,8 +1,8 @@
 import {
-  JAIL_FINE,
   JAIL_POSITION,
   MAX_JAIL_TURNS,
 } from '../../../constants/game.constants';
+import { rulesOf } from '../../houseRules';
 import {
   GameCommandType,
   MoveDirection,
@@ -38,7 +38,7 @@ export const jailCommands: CommandHandlers = {
     if (!activePlayer.inJail) {
       throw new Error('Active player is not in the Dungeon.');
     }
-    nextState = resolveBankPayment(nextState, activePlayer.id, JAIL_FINE, 'dungeon fine');
+    nextState = resolveBankPayment(nextState, activePlayer.id, rulesOf(nextState).bail, 'dungeon fine');
     // resolveBankPayment raises a liquidation when the player is short. Leave
     // it standing and leave them in Jail: overwriting it here let a player
     // with under the fine walk out without paying.
@@ -161,7 +161,7 @@ export const jailCommands: CommandHandlers = {
         nextState = resolveBankPayment(
           nextState,
           activePlayer.id,
-          JAIL_FINE,
+          rulesOf(state).bail,
           'Mandatory dungeon fine'
         );
         // Same guard as PayJailFine: a player who cannot cover the mandatory
