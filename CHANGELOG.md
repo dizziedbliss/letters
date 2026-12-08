@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Jigsaws of about 100, 200, 500 and 1000 pieces, and a warning when the photo is too small.
-- Jigsaw: loose pieces are tipped in one heap, pieces have a bevelled shine, a placed piece can be pulled out again, an OUTLINES toggle shows the cuts, and the game uses the whole screen.
+- Jigsaw: loose pieces are tipped in one heap, pieces have a bevelled shine, pieces click into whichever slot you drop them on (right or wrong) and can be pulled out again, an OUTLINES toggle shows the cuts, and the game uses the whole screen.
 - Jigsaw zoom: mouse wheel, pinch or the − / FIT / + buttons, and drag the empty table to move around.
 - Together jigsaws keep score: pieces each of you placed (this puzzle and ever), who did more, "on a roll", and a day streak.
 - You see each other's cursor (or finger) on the together jigsaw. Big puzzles and scores need migration `0015`.

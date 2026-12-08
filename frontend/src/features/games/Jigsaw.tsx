@@ -11,7 +11,6 @@ interface PieceState extends PieceDto {
   z: number;
 }
 
-const SNAP = 0.35;
 const CELL = 64; // px per piece at 100% zoom; zooming only scales the table
 const MOVE_MS = 50; // how often a drag is sent to the other phone
 const CURSOR_MS = 3000; // their cursor fades if it stops moving this long
@@ -48,6 +47,10 @@ interface JigsawProps {
   onNewPhoto: () => void;
 }
 
+/** Clicked into a slot on the board, whether or not it's the right one. */
+const inSlot = (x: number, y: number, { cols, rows }: Cut) =>
+  Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < cols && y < rows;
+
 interface PieceViewProps {
   id: number;
   url: string;
@@ -58,12 +61,13 @@ interface PieceViewProps {
   left: number;
   top: number;
   z: number;
-  placed: boolean;
+  /** In a slot: lies flat. Looks the same right or wrong, so it gives nothing away. */
+  seated: boolean;
   theirs: boolean;
 }
 
 /** One piece. Memoised: with 1000 of them, only the one being moved may redraw. */
-const Piece = React.memo(function Piece({ id, url, cut, cell, row, col, left, top, z, placed, theirs }: PieceViewProps) {
+const Piece = React.memo(function Piece({ id, url, cut, cell, row, col, left, top, z, seated, theirs }: PieceViewProps) {
   const { cols, rows } = cut;
   const size = (1 + 2 * PAD) * cell;
   const path = piecePath(cut, row, col, cell);
@@ -79,12 +83,12 @@ const Piece = React.memo(function Piece({ id, url, cut, cell, row, col, left, to
         width: size,
         height: size,
         zIndex: z,
-        transition: placed
+        transition: seated
           ? 'left 0.12s ease-out, top 0.12s ease-out'
           : theirs
             ? 'left 0.06s linear, top 0.06s linear' // smooths their drag between updates
             : undefined,
-        filter: placed ? undefined : theirs ? 'drop-shadow(0 0 5px #00D8FF)' : shadow,
+        filter: seated ? undefined : theirs ? 'drop-shadow(0 0 5px #00D8FF)' : shadow,
       }}
     >
       <div
@@ -138,7 +142,7 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
   const [vh, setVh] = useState(() => window.innerHeight);
   const [pieces, setPieces] = useState<PieceState[]>(() =>
     // any order, so the heap isn't stacked row by row
-    initial.map((p, id) => ({ ...p, id, z: p.placed ? 1 : 2 + ((id * 7919) % initial.length) })),
+    initial.map((p, id) => ({ ...p, id, z: inSlot(p.x, p.y, cut) ? 1 : 2 + ((id * 7919) % initial.length) })),
   );
   const [outlines, setOutlines] = useState(false);
   /** Pieces the other person is holding right now */
@@ -273,7 +277,7 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
         setPieces((ps) =>
           ps.map((p) =>
             p.id === e.piece
-              ? { ...p, x: e.x, y: e.y, placed: e.placed, z: e.placed ? 1 : p.z }
+              ? { ...p, x: e.x, y: e.y, placed: e.placed, z: inSlot(e.x, e.y, cut) ? 1 : p.z }
               : p,
           ),
         );
@@ -287,7 +291,7 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       timers.clear();
       setHeld(new Set()); // their release timers are gone, so don't leave anything locked
     };
-  }, [coop]);
+  }, [coop, cut]);
 
   // Take the saved state as the truth (except the piece in our hand)
   const syncFromServer = useCallback(() => {
@@ -296,10 +300,10 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
       .then((g) => {
         if (!g || g.id !== coop.gameId) return;
         const mine = drag.current?.id;
-        setPieces((ps) => ps.map((p) => (p.id === mine || !g.pieces[p.id] ? p : { ...p, ...g.pieces[p.id], z: g.pieces[p.id].placed ? 1 : p.z })));
+        setPieces((ps) => ps.map((p) => (p.id === mine || !g.pieces[p.id] ? p : { ...p, ...g.pieces[p.id], z: inSlot(g.pieces[p.id].x, g.pieces[p.id].y, cut) ? 1 : p.z })));
       })
       .catch(() => {});
-  }, [coop]);
+  }, [coop, cut]);
 
   // Coming back to the tab: catch up on anything missed while the phone slept
   useEffect(() => {
@@ -332,7 +336,7 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
     cancelAnimationFrame(scroller.current);
     if (!d) return;
     const { x, y, placed } = d.from;
-    setPieces((ps) => ps.map((q) => (q.id === d.id ? { ...q, x, y, placed, z: placed ? 1 : q.z } : q)));
+    setPieces((ps) => ps.map((q) => (q.id === d.id ? { ...q, x, y, placed, z: inSlot(x, y, cut) ? 1 : q.z } : q)));
     coop?.send({ type: 'drop', piece: d.id, x, y, placed });
   };
 
@@ -412,10 +416,14 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
     cancelAnimationFrame(scroller.current);
     if (!d) return;
     const p = pieces[d.id];
-    const placed = Math.abs(d.x - p.col) < SNAP && Math.abs(d.y - p.row) < SNAP;
-    const x = placed ? p.col : d.x;
-    const y = placed ? p.row : d.y;
-    setPieces((ps) => ps.map((q) => (q.id === d.id ? { ...q, x, y, placed, z: placed ? 1 : q.z } : q)));
+    // Dropped over the board: click into the nearest slot, right or wrong, unless one's already there
+    const sx = Math.round(d.x) + 0; // + 0 turns -0 into 0
+    const sy = Math.round(d.y) + 0;
+    const snaps = inSlot(sx, sy, cut) && !pieces.some((q) => q.id !== d.id && q.x === sx && q.y === sy);
+    const x = snaps ? sx : d.x;
+    const y = snaps ? sy : d.y;
+    const placed = snaps && sx === p.col && sy === p.row;
+    setPieces((ps) => ps.map((q) => (q.id === d.id ? { ...q, x, y, placed, z: snaps ? 1 : q.z } : q)));
     if (coop) {
       coop.send({ type: 'drop', piece: d.id, x, y, placed });
       // didn't save: pull the saved state back so what we see is what's real
@@ -513,7 +521,7 @@ export const Jigsaw: React.FC<JigsawProps> = ({ url, cut, initial, elapsedMs = 0
                   left={bx + (p.x - PAD) * cell}
                   top={by + (p.y - PAD) * cell}
                   z={p.z}
-                  placed={p.placed}
+                  seated={inSlot(p.x, p.y, cut)}
                   theirs={held.has(p.id)}
                 />
               ))}
