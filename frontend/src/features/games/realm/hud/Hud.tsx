@@ -4,7 +4,7 @@ import { deedsOf, type LogEntry, type Player, type RealmState } from '../game';
 import { Art, Sticker } from '../art/Art';
 import { MARKS, QUICK_STICKERS, STICKER_IDS } from '../art/symbols';
 import { MiniCard } from './Cards';
-import { isOn, setOn, type Channel } from '../sound';
+import { isOn, setOn, type Channel } from '../../sound';
 import { Sheet } from './Sheet';
 
 const num = (n: number) => n.toLocaleString();

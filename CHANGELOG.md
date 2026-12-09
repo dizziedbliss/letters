@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Paw-do, cat ludo for the two of you at `/games/pawdo`: a sunny 3D garden with cat castles, a big die, cat stickers and sound, each on your own phone. Classic or Quick rules, and optional chaos tiles. Needs migration `0018`; without it the game plays on one phone.
 - Gold & Glory has sound: a lo-fi loop, dice clacks and a coin chime, each with a switch in the table menu.
 - Games door: Gold & Glory, a 3D fantasy board game for the two of you at `/games/realm`, each on your own phone (cel-shaded board, dice that tumble, pawn cats that hop square by square, a dungeon master who narrates and an opening story). Full rules: rent, doubles, the Dungeon, auctions, trades, mortgages, debts and bankruptcy, towers and keeps, two 16-card decks, and ending the tale early by counting the gold. The game is saved after every move, so closing or refreshing picks up where you were, and your partner's moves replay live. Chat and cat stickers cross the table. Needs migration `0016`.
 - The Games page is now one themed card per game; the jigsaw moved to its own page at `/games/jigsaw`. Migration `0017` points its notification there (without it the notification opens the Games page).
