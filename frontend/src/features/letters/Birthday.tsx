@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
+import { isBirthday } from './birthdayDate';
 
 const COLORS = ['#ff5fa2', '#ffd166', '#5ee7ff', '#b794f6', '#7ee787'];
 
-// Sunday 6 Dec 2026, device's local time. Add ?bday to the URL to preview.
-const isBirthday = () => {
-  const d = new Date();
-  const today = d.getFullYear() === 2026 && d.getMonth() === 11 && d.getDate() === 6;
-  return today || new URLSearchParams(window.location.search).has('bday');
-};
+// Add ?bday to the URL to preview.
+const showToday = () => isBirthday(new Date()) || new URLSearchParams(window.location.search).has('bday');
 
 const makePieces = () =>
   Array.from({ length: 120 }, (_, i) => ({
@@ -17,7 +14,7 @@ const makePieces = () =>
   }));
 
 export const Birthday: React.FC = () => {
-  const [show] = useState(isBirthday);
+  const [show] = useState(showToday);
   const [pieces] = useState(makePieces);
   if (!show) return null;
   return (
