@@ -1,6 +1,5 @@
-// The table's sound: dice, coins and a lo-fi loop, all made on the spot with Web Audio, so there is
+// The games' sound: dice, coins, hops, meows and a lo-fi loop, all made on the spot with Web Audio, so there is
 // nothing to download. Each phone remembers its own two switches.
-import { THROW_SECONDS } from './board';
 
 export type Channel = 'music' | 'sfx';
 const LEVEL: Record<Channel, number> = { music: 0.32, sfx: 0.7 };
@@ -81,13 +80,13 @@ function burst(r: Rig, to: Channel, at: number, dur: number, gain: number, type:
 
 const live = () => (rig && rig.ctx.state === 'running' && isOn('sfx') ? rig : null);
 
-/** Two dice hitting the table: when they first land, bounce, and settle. */
-export function playDice() {
+/** Dice hitting the table: when they first land, bounce, and settle, over a throw this long. */
+export function playDice(seconds: number) {
   const r = live();
   if (!r) return;
   const now = r.ctx.currentTime;
   [[0.2, 1], [0.27, 0.6], [0.6, 0.75], [0.66, 0.45], [0.86, 0.3], [0.97, 0.4]].forEach(([when, force]) => {
-    const at = now + when * THROW_SECONDS + Math.random() * 0.012;
+    const at = now + when * seconds + Math.random() * 0.012;
     burst(r, 'sfx', at, 0.05, 0.9 * force, 'bandpass', 1800 + Math.random() * 1600, 2.2);
     tone(r, 'sfx', at, 190 + Math.random() * 60, 0.07, 0.35 * force, 'triangle', 0.002);
   });
@@ -102,6 +101,37 @@ export function playCoin() {
     tone(r, 'sfx', now + after, f, 0.45, 0.2, 'sine', 0.002);
     tone(r, 'sfx', now + after, f * 2.76, 0.16, 0.05, 'sine', 0.002);
   });
+}
+
+/** A cat's paw landing on a tile. */
+export function playHop() {
+  const r = live();
+  if (r) tone(r, 'sfx', r.ctx.currentTime, 430 + Math.random() * 60, 0.09, 0.2, 'triangle', 0.003, 620);
+}
+
+/** An offended little meow: a buzzy note that rises and falls, through a vowel-shaped filter. */
+export function playMeow() {
+  const r = live();
+  if (!r) return;
+  const at = r.ctx.currentTime;
+  const osc = r.ctx.createOscillator();
+  const mouth = r.ctx.createBiquadFilter();
+  const env = r.ctx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(520, at);
+  osc.frequency.linearRampToValueAtTime(880, at + 0.14);
+  osc.frequency.exponentialRampToValueAtTime(420, at + 0.55);
+  mouth.type = 'bandpass';
+  mouth.Q.value = 3;
+  mouth.frequency.setValueAtTime(900, at);
+  mouth.frequency.linearRampToValueAtTime(2100, at + 0.16);
+  mouth.frequency.linearRampToValueAtTime(800, at + 0.55);
+  env.gain.setValueAtTime(0, at);
+  env.gain.linearRampToValueAtTime(0.5, at + 0.05);
+  env.gain.exponentialRampToValueAtTime(0.0001, at + 0.58);
+  osc.connect(mouth).connect(env).connect(r.bus.sfx);
+  osc.start(at);
+  osc.stop(at + 0.6);
 }
 
 // --- the lo-fi loop -------------------------------------------------------------------------------

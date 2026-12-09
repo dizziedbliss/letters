@@ -616,3 +616,24 @@ export const realmApi = {
     if (error) throw error;
   },
 };
+
+// ---- Shared tables for the smaller board games (0018) -----------------------------------
+
+export const tablesApi = {
+  current: async <Doc>(kind: string): Promise<{ id: string; version: number; seat: number; doc: Doc } | null> => {
+    const { data, error } = await supabase.rpc('get_table', { p_kind: kind });
+    if (error) throw error;
+    return data ?? null;
+  },
+  start: async (kind: string, players: string[], doc: unknown, replace: string | null): Promise<string> => {
+    const { data, error } = await supabase.rpc('start_table', { p_kind: kind, p_players: players, p_doc: doc, p_replace: replace });
+    if (error) throw error;
+    return data as string;
+  },
+  /** The new version, or null when our picture was stale. */
+  move: async (game: string, version: number, doc: unknown): Promise<number | null> => {
+    const { data, error } = await supabase.rpc('move_table', { p_game: game, p_version: version, p_doc: doc });
+    if (error) throw error;
+    return (data as number | null) ?? null;
+  },
+};

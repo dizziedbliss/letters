@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { usePageTransition } from '../components/transition/context';
-import { JigsawCard, RealmCard } from '../features/games/GameCards';
+import { JigsawCard, PawDoCard, RealmCard } from '../features/games/GameCards';
 import { jigsawApi } from '../utils/api';
 
 /** Games: one card per game. Each opens its own page. */
@@ -44,6 +44,7 @@ export const GamesPage: React.FC = () => {
 
         <main className="mt-8 flex flex-col gap-4" style={{ animation: 'fade-up 0.5s var(--ease-snap) both' }}>
           <RealmCard onOpen={() => go('/games/realm', { label: 'Gold & Glory', code: '04' })} />
+          <PawDoCard onOpen={() => go('/games/pawdo', { label: 'Paw-do', code: '04' })} />
           <JigsawCard onOpen={() => go('/games/jigsaw', { label: 'Jigsaw', code: '04' })} label={waiting ? 'CONTINUE THE PUZZLE' : 'PLAY JIGSAW'} />
         </main>
       </div>

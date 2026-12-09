@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePageTransition } from '../components/transition/context';
-import { TILES } from '../features/games/realm/board';
+import { THROW_SECONDS, TILES } from '../features/games/realm/board';
 import { recap, siteActions, winnerOf, type RealmState } from '../features/games/realm/game';
 import { useRealmGame } from '../features/games/realm/useRealmGame';
 import { GameCommandType, PendingDecisionType, PropertyAction } from '../features/games/realm/engine/types/game.enums';
@@ -15,7 +15,7 @@ import { Intro } from '../features/games/realm/hud/Intro';
 import { SetupSheet } from '../features/games/realm/hud/Setup';
 import { Overlay } from '../features/games/realm/hud/Sheet';
 import { rulesOf } from '../features/games/realm/engine/rules/houseRules';
-import { openAudio, playCoin, playDice } from '../features/games/realm/sound';
+import { openAudio, playCoin, playDice } from '../features/games/sound';
 import type { Reaction } from '../features/games/realm/scene/Pawn';
 import { myName } from '../utils/api';
 import '../features/games/realm/realm.css';
@@ -114,7 +114,7 @@ function Table({ game, s, floaters, pops, leave }: {
 
   // both phones hear the throw, and coin whenever a purse changes
   useEffect(() => {
-    if (s.phase === 'rolling') playDice();
+    if (s.phase === 'rolling') playDice(THROW_SECONDS);
   }, [s.phase]);
   const purses = `${s.players[0].gold}:${s.players[1].gold}`;
   const heard = useRef({ purses, tale: s.startedAt });

@@ -321,6 +321,26 @@ function rpc(name: string, args: Row, me: string | null): Response {
     writeRealm({ ...g, chat: [...g.chat, said].slice(-80) });
     return json(said.id);
   }
+  // the smaller board games: one demo table per kind
+  if (name === 'get_table') {
+    const g = readTable(String(args.p_kind));
+    if (!g || !me) return json(null);
+    return json({ id: g.id, version: g.version, seat: g.players.indexOf(me), doc: g.doc });
+  }
+  if (name === 'start_table') {
+    const kind = String(args.p_kind);
+    const g = readTable(kind);
+    if (g && g.id !== args.p_replace) return json(g.id);
+    const id = crypto.randomUUID();
+    writeTable(kind, { id, version: 1, players: args.p_players as string[], doc: args.p_doc });
+    return json(id);
+  }
+  if (name === 'move_table') {
+    const g = readTable('pawdo');
+    if (!g || g.id !== args.p_game || g.version !== args.p_version) return json(null);
+    writeTable('pawdo', { ...g, doc: args.p_doc, version: g.version + 1 });
+    return json(g.version + 1);
+  }
   if (name === 'clear_gate') {
     writeGate([]);
     return json(null, 204);
@@ -355,6 +375,21 @@ const readRealm = (): DemoRealm | null => {
   }
 };
 const writeRealm = (g: DemoRealm) => localStorage.setItem(REALM_KEY, JSON.stringify(g));
+
+interface DemoTable {
+  id: string;
+  version: number;
+  players: string[];
+  doc: unknown;
+}
+const readTable = (kind: string): DemoTable | null => {
+  try {
+    return JSON.parse(localStorage.getItem(`letters-demo-table-${kind}`) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+const writeTable = (kind: string, g: DemoTable) => localStorage.setItem(`letters-demo-table-${kind}`, JSON.stringify(g));
 
 const JIGSAW_KEY = 'letters-demo-jigsaw';
 const readJigsaw = (): DemoJigsaw | null => {
