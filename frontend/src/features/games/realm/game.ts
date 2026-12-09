@@ -47,6 +47,8 @@ export interface LogEntry {
   kind: 'dm' | 'chat';
   who?: number;
   text: string;
+  /** The line that hands the turn over. It sits above the story instead of covering it. */
+  passes?: boolean;
 }
 
 /** The last move, for the other phone to replay. `rolled` = the dice were thrown. */
@@ -117,6 +119,15 @@ const seededFor = (g: GameState) => new SeededRandomSource(g.turnNumber * 7919 +
 
 const entry = (text: string): LogEntry => ({ id: crypto.randomUUID(), at: Date.now(), kind: 'dm', text });
 const grow = (log: LogEntry[], texts: string[]) => [...log, ...texts.map(entry)].slice(-LOG_KEPT);
+
+/** What to show under the board: the turn note if the turn has just passed, and the last two things
+ *  that happened in the latest turn anything did. */
+export function recap(log: LogEntry[]): { turn?: LogEntry; lines: LogEntry[] } {
+  const told = log.filter((e) => e.kind === 'dm');
+  const turn = told[told.length - 1]?.passes ? told.pop() : undefined;
+  const from = told.findLastIndex((e) => e.passes) + 1;
+  return { turn, lines: told.slice(from).slice(-2) };
+}
 
 // --- projection: engine state → what the UI reads -----------------------------------------------
 
@@ -421,7 +432,9 @@ export function reduce(s: RealmState, a: Action): RealmState {
       if (!result) return s;
       const engine = result.nextState;
       const said = [...result.events].reverse().map((e) => e.message);
-      return project({ ...doc, engine, log: grow(doc.log, narrateCommand(g, engine, a.command, said)), move: null });
+      const log = grow(doc.log, narrateCommand(g, engine, a.command, said));
+      if (a.command.type === GameCommandType.EndTurn) log[log.length - 1].passes = true;
+      return project({ ...doc, engine, log, move: null });
     }
 
     case 'call':

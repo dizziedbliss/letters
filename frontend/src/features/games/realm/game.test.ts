@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TILES } from './board';
-import { fromDoc, newDoc, reduce, replay, seatIds, siteActions, toDoc, winnerOf, type Action, type RealmState } from './game';
+import { fromDoc, newDoc, recap, reduce, replay, seatIds, siteActions, toDoc, winnerOf, type Action, type RealmState } from './game';
 import { minimumBidFor } from './engine/rules/auctionBids.utils';
 import { getPlacementSites } from './engine/rules/buildings.utils';
 import { buildBoard } from './engine/themes/buildBoard.utils';
@@ -216,5 +216,33 @@ describe('two phones', () => {
     const counted = reduce(asked, { type: 'answerCall', agree: true });
     expect(counted.phase).toBe('over');
     expect(winnerOf(fromDoc(wire(counted)))).toBe(0); // level on gold: the first seat takes it
+  });
+});
+
+describe('what shows under the board', () => {
+  it('keeps the last move on show when the turn passes', () => {
+    let s = reduce(started(), { type: 'roll', a: 1, b: 2 });
+    s = reduce(reduce(s, { type: 'diceSettled' }), { type: 'arrived' });
+    const move = recap(s.log).lines.map((e) => e.text);
+    s = command(s, { type: GameCommandType.DeclineLandedAsset });
+    for (let i = 0; i < 4 && s.phase === 'auction'; i++) {
+      s = command(s, { type: GameCommandType.PassAuction });
+    }
+    const before = recap(s.log).lines.map((e) => e.text);
+    s = command(s, { type: GameCommandType.EndTurn });
+    const { turn, lines } = recap(s.log);
+    expect(move.length).toBeGreaterThan(0);
+    expect(turn?.text).toContain(s.players[s.turn].name);
+    expect(lines.map((e) => e.text)).toEqual(before);
+  });
+
+  it('starts a fresh story once the next player throws', () => {
+    let s = reduce(started(), { type: 'roll', a: 4, b: 6 });
+    s = reduce(reduce(s, { type: 'diceSettled' }), { type: 'arrived' });
+    s = command(s, { type: GameCommandType.EndTurn });
+    const old = recap(s.log).lines.map((e) => e.id);
+    s = reduce(s, { type: 'roll', a: 1, b: 2 });
+    expect(recap(s.log).turn).toBeUndefined();
+    expect(recap(s.log).lines.some((e) => old.includes(e.id))).toBe(false);
   });
 });

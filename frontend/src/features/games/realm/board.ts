@@ -128,3 +128,6 @@ export function pathFrom(from: number, steps: number): number[] {
 }
 
 export const ownable = (t: Tile) => t.kind === 'site' || t.kind === 'waystone' || t.kind === 'guild';
+
+/** How long the dice are in the air; the animation and the clacks both go by it. */
+export const THROW_SECONDS = 1.5;
