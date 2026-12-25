@@ -8,6 +8,15 @@ reset role;
 delete from board_items;
 insert into auth.users (id, email) values (:'stranger', 'c@x') on conflict do nothing;
 
+\echo '--- 0. looking at an empty board, then hearing about something made and removed after (expect 0, then 1 null)'
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'her', false) \gset
+select (get_board() ->> 'rev')::bigint as empty_rev \gset
+select :empty_rev as rev;
+select save_board(jsonb_build_array(jsonb_build_object('id', :'one', 'kind', 'note', 'z', 1, 'doc', '{}'::jsonb)));
+select save_board(jsonb_build_array(jsonb_build_object('id', :'one', 'doc', null)));
+select right(i ->> 'id', 1) as item, i -> 'doc' as doc from jsonb_array_elements(get_board(:empty_rev) -> 'items') i;
+
 \echo '--- 1. she draws two strokes (expect 2 items, more=f)'
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'her', false) \gset

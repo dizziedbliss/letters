@@ -1,20 +1,21 @@
 import React, { startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createGestures } from './gestures';
 import { attachInput } from './input';
-import { draftPath, HIGHLIGHT_OPACITY, strokeBox, toDoc, touchesStroke, type Draft, type StrokeDoc } from './stroke';
-import { StrokeView } from './StrokeView';
-import type { Board } from './store';
-import { isPen, type Ink, type Tool } from './tools';
+import { boxOf, isKnown, type Doc } from './items';
+import { ItemView } from './ItemView';
+import { Selection } from './Selection';
+import { draftPath, HIGHLIGHT_OPACITY, type Draft } from './stroke';
+import type { Board, BoardItem } from './store';
+import type { Ui } from './ui';
 import { contains, grow, overlaps, visibleBox, type Box, type View } from './view';
 
 interface SurfaceProps {
   board: Board;
   view: View;
-  tool: Tool;
-  ink: Ink;
+  ui: Ui;
 }
 
 const DOTS = 24; // world units between background dots
-const NOTHING: ReadonlySet<string> = new Set();
 const RING = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"><circle cx="11" cy="11" r="9" fill="rgba(255,255,255,.7)" stroke="#1e1e1e" stroke-width="1.5"/></svg>',
 )}") 11 11, crosshair`;
@@ -27,21 +28,19 @@ function dotGap(zoom: number) {
   return gap;
 }
 
-/** The board itself: everything drawn, and the hands-on part (see input.ts). */
-export const Surface: React.FC<SurfaceProps> = ({ board, view, tool, ink }) => {
+const CURSORS: Partial<Record<string, string>> = { select: 'default', hand: 'grab', eraser: RING, text: 'text' };
+
+/** The board itself: everything on it, and the hands-on part (input.ts, gestures.ts). */
+export const Surface: React.FC<SurfaceProps> = ({ board, view, ui }) => {
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
+  const over = useRef<HTMLDivElement>(null);
   const live = useRef<HTMLCanvasElement>(null);
   const { items } = useSyncExternalStore(board.subscribe, board.get);
+  const { tool, selected, editing, cell, moved, ghost, marquee, fading, fresh } = useSyncExternalStore(ui.subscribe, ui.get);
   // Only what's near the screen is in the page. This is a bit bigger than the screen, so small moves don't change it.
   const [near, setNear] = useState<Box | null>(null);
-  const [fading, setFading] = useState(NOTHING);
   const [grabbing, setGrabbing] = useState(false);
-
-  const hands = useRef({ tool, ink });
-  useEffect(() => {
-    hands.current = { tool, ink };
-  }, [tool, ink]);
 
   // Follow the camera without re-rendering
   useEffect(() => {
@@ -50,7 +49,10 @@ export const Surface: React.FC<SurfaceProps> = ({ board, view, tool, ink }) => {
     const follow = () => {
       const c = view.get();
       const el = world.current!;
-      el.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.zoom})`;
+      const place = `translate(${c.x}px, ${c.y}px) scale(${c.zoom})`;
+      el.style.transform = place;
+      over.current!.style.transform = place;
+      over.current!.style.setProperty('--zoom', String(c.zoom));
       // While moving, let the graphics card slide the picture; once still, redraw it sharp
       el.style.willChange = 'transform';
       clearTimeout(still);
@@ -108,42 +110,29 @@ export const Surface: React.FC<SurfaceProps> = ({ board, view, tool, ink }) => {
       frame ||= requestAnimationFrame(paint);
     };
 
-    let hit = new Set<string>();
-    const detach = attachInput(root.current!, view, {
-      tool: () => hands.current.tool,
-      ink: () => hands.current.ink,
+    const press = createGestures({
+      board,
+      view,
+      ui,
       // Cleared on the next frame, by when the finished stroke is on the page: no blink between them
       onDraft: (d) => {
         draft = d;
         repaint();
       },
-      onStroke: (d) => {
-        board.add('stroke', toDoc(d, view.get().zoom));
-      },
-      onErase: (a, b, radius) => {
-        const before = hit.size;
-        for (const item of board.get().items) {
-          if (item.kind === 'stroke' && !hit.has(item.id) && touchesStroke(item.doc as StrokeDoc, a, b, radius)) hit.add(item.id);
-        }
-        if (hit.size > before) setFading(new Set(hit));
-      },
-      onEraseEnd: (remove) => {
-        if (remove) board.remove(hit);
-        hit = new Set();
-        setFading(NOTHING);
-      },
-      onGrab: setGrabbing,
     });
+    const detach = attachInput(root.current!, view, { press, onGrab: setGrabbing });
     return () => {
       detach();
       cancelAnimationFrame(frame);
     };
-  }, [board, view]);
+  }, [board, view, ui]);
 
+  const docOf = (i: BoardItem) => moved.get(i.id) ?? (i.doc as Doc);
   const shown = useMemo(
-    () => (near ? items.filter((i) => i.kind === 'stroke' && overlaps(strokeBox(i.doc as StrokeDoc), near)) : []),
-    [items, near],
+    () => (near ? items.filter((i) => isKnown(i.kind) && (moved.has(i.id) || overlaps(boxOf(i.kind, i.doc as Doc), near))) : []),
+    [items, near, moved],
   );
+  const picked = useMemo(() => items.filter((i) => selected.has(i.id)), [items, selected]);
 
   return (
     <div
@@ -152,17 +141,27 @@ export const Surface: React.FC<SurfaceProps> = ({ board, view, tool, ink }) => {
       aria-label="Board"
       className="absolute inset-0 overflow-hidden touch-none select-none bg-white data-space:cursor-grab!"
       style={{
-        cursor: grabbing ? 'grabbing' : tool === 'hand' ? 'grab' : isPen(tool) ? 'crosshair' : RING,
+        cursor: grabbing && tool !== 'select' ? 'grabbing' : (CURSORS[tool] ?? 'crosshair'),
         backgroundImage: 'radial-gradient(circle, rgba(30,30,30,0.16) 1px, transparent 1.4px)',
         WebkitTouchCallout: 'none',
       }}
     >
-      <div ref={world} className="absolute left-0 top-0 origin-top-left">
+      <div ref={world} className="absolute left-0 top-0 origin-top-left pointer-events-none">
         {shown.map((i) => (
-          <StrokeView key={i.id} stroke={i.doc as StrokeDoc} fading={fading.has(i.id)} />
+          <ItemView key={i.id} id={i.id} kind={i.kind} doc={docOf(i)} fading={fading.has(i.id)} editing={editing === i.id} cell={editing === i.id ? cell : undefined} fresh={fresh === i.id} board={board} ui={ui} />
         ))}
+        {ghost && <ItemView id="ghost" kind={ghost.kind} doc={ghost.doc} board={board} ui={ui} />}
       </div>
       <canvas ref={live} className="absolute inset-0 w-full h-full pointer-events-none" />
+      <div ref={over} className="absolute left-0 top-0 origin-top-left pointer-events-none">
+        <Selection items={picked} docOf={docOf} typing={editing !== null} />
+        {marquee && (
+          <div
+            className="absolute border-brand-purple bg-brand-purple/8 border-solid"
+            style={{ left: marquee.left, top: marquee.top, width: marquee.right - marquee.left, height: marquee.bottom - marquee.top, borderWidth: 'calc(1px / var(--zoom))' }}
+          />
+        )}
+      </div>
     </div>
   );
 };

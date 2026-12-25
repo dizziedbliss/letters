@@ -17,7 +17,7 @@ interface MediaPickerProps {
   title: string;
   tabs: MediaTab[];
   initialTab?: MediaTab;
-  folder: 'letters' | 'intro'; // where uploads go (letters/ images stay locked with their letter)
+  folder: 'letters' | 'intro' | 'board'; // where uploads go (letters/ images stay locked with their letter)
   onPick: (m: PickedMedia) => void;
   onClose: () => void;
 }

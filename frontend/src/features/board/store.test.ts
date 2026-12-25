@@ -15,9 +15,9 @@ function fakeServer(pageSize = 1000) {
     ids: () => [...rows.values()].filter((r) => r.item).map((r) => r.id).sort(),
     async load(since: number): Promise<BoardPage> {
       if (server.offline) throw new Error('offline');
-      const news = [...rows.values()].filter((r) => r.rev > since && (since > 0 || r.item)).sort((a, b) => a.rev - b.rev);
+      const news = [...rows.values()].filter((r) => r.rev > since && (since >= 0 || r.item)).sort((a, b) => a.rev - b.rev);
       const page = news.slice(0, pageSize);
-      return { changes: page.map(({ id, item }) => ({ id, item })), rev: page.at(-1)?.rev ?? since, more: news.length > pageSize };
+      return { changes: page.map(({ id, item }) => ({ id, item })), rev: page.at(-1)?.rev ?? Math.max(since, 0), more: news.length > pageSize };
     },
     async save(changes: Change[]) {
       server.beforeSave?.();
@@ -142,5 +142,46 @@ describe('the board store', () => {
     await settle();
     expect(vi.getTimerCount()).toBe(0);
     expect(outbox.kept).toHaveLength(1);
+  });
+
+  it('undo and redo walk back and forth through what you did', async () => {
+    const board = createBoard(fakeServer(), fakeOutbox());
+    await board.start();
+    const a = board.add('note', { n: 1 });
+    board.commit([{ id: a.id, item: { ...a, doc: { n: 2 } } }]);
+    board.undo();
+    expect(board.item(a.id)?.doc).toEqual({ n: 1 });
+    board.undo();
+    expect(board.get()).toMatchObject({ items: [], canUndo: false, canRedo: true });
+    board.redo();
+    board.redo();
+    expect(board.item(a.id)?.doc).toEqual({ n: 2 });
+    expect(board.get().canRedo).toBe(false);
+  });
+
+  it('undo never touches their work, or brings back what they removed', async () => {
+    const server = fakeServer();
+    const board = createBoard(server, fakeOutbox());
+    await board.start();
+    const mine = board.add('note', { n: 1 });
+    board.commit([{ id: mine.id, item: { ...mine, doc: { n: 2 } } }]);
+    await settle();
+    server.write([theirs('b', 9), { id: mine.id, item: null }]);
+    await board.refresh();
+    board.undo(); // my edit, to a note they have since removed
+    expect(board.get().items.map((i) => i.id)).toEqual(['b']);
+  });
+
+  it('typing is one step, however many letters', async () => {
+    const board = createBoard(fakeServer(), fakeOutbox());
+    await board.start();
+    const a = board.add('note', { text: '' });
+    const before = [{ id: a.id, item: board.item(a.id)! }];
+    for (const text of ['h', 'hi', 'hii']) board.nudge([{ id: a.id, item: { ...a, doc: { text } } }]);
+    board.record(before);
+    board.undo();
+    expect(board.item(a.id)?.doc).toEqual({ text: '' });
+    board.record([{ id: a.id, item: board.item(a.id)! }]); // opened and closed without typing
+    expect(board.get().canRedo).toBe(true);
   });
 });

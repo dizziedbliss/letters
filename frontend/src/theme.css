@@ -14,6 +14,7 @@
   --font-body: var(--font-cardo);
   --font-serif: var(--font-cardo);
   --font-display: "Anton", "Impact", sans-serif;
+  --font-hand: "Shantell Sans", "Comic Sans MS", cursive;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   /* --- FONT SIZES --- */
@@ -139,6 +140,12 @@
   from { opacity: 0; transform: translateY(10px) scale(0.96); }
   to { opacity: 1; transform: none; }
 }
+@keyframes board-land {
+  from { opacity: 0; transform: translateY(-14px) scale(1.18) rotate(3deg); }
+  60% { opacity: 1; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.board-land { animation: board-land 0.32s var(--ease-snap) both; }
 .board-pop { animation: board-pop 0.24s var(--ease-snap) both; }
 
 @media (prefers-reduced-motion: reduce) {

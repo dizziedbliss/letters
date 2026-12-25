@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { boardApi, currentUserId } from '../../utils/api';
 import { createBoard, type Board, type Change, type Outbox } from './store';
+import { createUi, type Ui } from './ui';
 import { createView, type Camera, type View } from './view';
 
 /** What this device couldn't save yet. Kept per person: a phone can change hands. */
@@ -38,8 +39,9 @@ function lastCamera(): Camera | null {
 }
 
 /** The board and its camera, kept saved and fresh while the page is open. */
-export function useBoard(): { board: Board; view: View; returning: boolean } {
+export function useBoard(): { board: Board; view: View; ui: Ui; returning: boolean } {
   const [board] = useState(() => createBoard(boardApi, deviceOutbox()));
+  const [ui] = useState(createUi);
   const [saved] = useState(lastCamera);
   const [view] = useState(() => createView(saved ?? { x: window.innerWidth / 2, y: window.innerHeight / 2, zoom: 1 }));
 
@@ -70,5 +72,5 @@ export function useBoard(): { board: Board; view: View; returning: boolean } {
     };
   }, [board, view]);
 
-  return { board, view, returning: saved !== null };
+  return { board, view, ui, returning: saved !== null };
 }

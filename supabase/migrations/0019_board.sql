@@ -3,7 +3,7 @@
 -- To undo: drop function public.get_board, public.save_board; drop table public.board_items;
 -- drop sequence public.board_rev.
 --
--- One row per thing on the board (a stroke now; text, photos and stickers use the same table).
+-- One row per thing on the board (a stroke, a note, a photo...).
 -- `doc` is what the app needs to draw it. The last write to an item wins. Every write gets the next
 -- `rev`, so a phone asks only for what changed since it last looked. A removed item stays as an
 -- empty row (doc null), or the other phone would never hear that it's gone.
@@ -35,9 +35,9 @@ create policy "board readable by both" on public.board_items
   for select to authenticated
   using (exists (select 1 from public.profiles p where p.id = (select auth.uid())));
 
--- What changed after p_since, oldest first, in pages. p_since = 0 is the whole board, without the
--- removed items. Ask again from the returned rev while `more` is true.
-create or replace function public.get_board(p_since bigint default 0)
+-- What changed after p_since, oldest first, in pages. p_since = -1 is the whole board, without the
+-- removed items (0 would hide removals from a phone that first looked at an empty board). Ask again from the returned rev while `more` is true.
+create or replace function public.get_board(p_since bigint default -1)
 returns jsonb
 language sql
 stable
@@ -46,14 +46,14 @@ set search_path = public
 as $$
   with news as (
     select id, kind, z, doc, rev from public.board_items
-    where rev > p_since and (p_since > 0 or doc is not null)
+    where rev > p_since and (p_since >= 0 or doc is not null)
     order by rev
     limit 1001
   ), page as (
     select * from news order by rev limit 1000
   )
   select jsonb_build_object(
-    'rev', coalesce((select max(rev) from page), p_since),
+    'rev', coalesce((select max(rev) from page), greatest(p_since, 0)),
     'more', (select count(*) from news) > 1000,
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'z', z, 'doc', doc) order by rev) from page), '[]'));
 $$;

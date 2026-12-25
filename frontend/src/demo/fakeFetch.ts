@@ -344,8 +344,8 @@ function rpc(name: string, args: Row, me: string | null): Response {
   // The board: its own key too, so two demo tabs share it
   if (name === 'get_board') {
     const since = args.p_since as number;
-    const news = readBoard().filter((r) => r.rev > since && (since > 0 || r.doc !== null)).sort((a, b) => a.rev - b.rev);
-    return json({ rev: news.at(-1)?.rev ?? since, more: false, items: news });
+    const news = readBoard().filter((r) => r.rev > since && (since >= 0 || r.doc !== null)).sort((a, b) => a.rev - b.rev);
+    return json({ rev: news.at(-1)?.rev ?? Math.max(since, 0), more: false, items: news });
   }
   if (name === 'save_board') {
     const rows = new Map(readBoard().map((r) => [r.id, r]));

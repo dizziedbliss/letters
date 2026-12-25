@@ -27,6 +27,7 @@ export interface BoardPage {
 }
 
 export interface Remote {
+  /** `since` -1 = the whole board as it stands, without what's been removed. */
   load(since: number): Promise<BoardPage>;
   save(changes: Change[]): Promise<void>;
 }
@@ -42,7 +43,16 @@ export interface BoardState {
   /** False until the saved board has arrived once. */
   loaded: boolean;
   sync: 'busy' | 'saved' | 'failed';
+  canUndo: boolean;
+  canRedo: boolean;
 }
+
+/** One thing you did: the items it touched, as they were and as they became. */
+interface Step {
+  before: Change[];
+  after: Change[];
+}
+const MAX_STEPS = 200;
 
 const SAVE_AFTER_MS = 500; // strokes drawn quickly go out together
 const RETRY_MS = [3000, 8000, 20000, 60000];
@@ -52,12 +62,12 @@ export type Board = ReturnType<typeof createBoard>;
 
 export function createBoard(remote: Remote, outbox: Outbox) {
   let items = new Map<string, BoardItem>();
-  let state: BoardState = { items: [], loaded: false, sync: 'busy' };
+  let state: BoardState = { items: [], loaded: false, sync: 'busy', canUndo: false, canRedo: false };
   const listeners = new Set<() => void>();
 
   const pending = new Map<string, Change>();
   let sending = new Map<string, Change>();
-  let rev = 0;
+  let rev = -1; // nothing loaded yet
   let running = false;
   let again = false;
   let wantLoad = false;
@@ -157,6 +167,27 @@ export function createBoard(remote: Remote, outbox: Outbox) {
     }
   };
 
+  // Undo covers only what you did on this visit, never the other person's work
+  let done: Step[] = [];
+  let undone: Step[] = [];
+  const now = (id: string): Change => ({ id, item: items.get(id) ?? null });
+  const remember = (step: Step) => {
+    done = [...done, step].slice(-MAX_STEPS);
+    undone = [];
+    emit({ canUndo: true, canRedo: false });
+  };
+  const commit = (changes: Change[]) => {
+    if (!changes.length) return;
+    const before = changes.map((c) => now(c.id));
+    change(changes);
+    remember({ before, after: changes });
+  };
+  /** Go to one side of a step. An edit to something they removed meanwhile stays removed. */
+  const replay = (to: Change[], from: Change[]) => {
+    change(to.filter((c, i) => !(c.item && from[i].item && !items.has(c.id))));
+    emit({ canUndo: done.length > 0, canRedo: undone.length > 0 });
+  };
+
   return {
     get: () => state,
     subscribe(fn: () => void) {
@@ -187,13 +218,39 @@ export function createBoard(remote: Remote, outbox: Outbox) {
     },
     /** Save what's waiting now, and fetch what the other person changed. */
     refresh: () => sync(true),
-    add(kind: string, doc: unknown): BoardItem {
-      const item = { id: crypto.randomUUID(), kind, z: (state.items.at(-1)?.z ?? 0) + 1, doc };
-      change([{ id: item.id, item }]);
+    item: (id: string) => items.get(id),
+    /** Add one on top of everything, or underneath it all. */
+    add(kind: string, doc: unknown, where: 'top' | 'bottom' = 'top'): BoardItem {
+      const z = where === 'top' ? (state.items.at(-1)?.z ?? 0) + 1 : (state.items[0]?.z ?? 0) - 1;
+      const item = { id: crypto.randomUUID(), kind, z, doc };
+      commit([{ id: item.id, item }]);
       return item;
     },
     remove(ids: Iterable<string>) {
-      change([...ids].filter((id) => items.has(id)).map((id) => ({ id, item: null })));
+      commit([...ids].filter((id) => items.has(id)).map((id) => ({ id, item: null })));
+    },
+    /** Change several at once, as one step to undo. */
+    commit,
+    /** Change without a step, e.g. each letter while typing. Follow with `record` once done. */
+    nudge: change,
+    /** One undo step for everything since `before`. Nothing changed = no step. */
+    record(before: Change[]) {
+      const after = before.map((c) => now(c.id));
+      if (after.some((c, i) => c.item !== before[i].item)) remember({ before, after });
+    },
+    undo() {
+      const step = done.at(-1);
+      if (!step) return;
+      done = done.slice(0, -1);
+      undone = [...undone, step];
+      replay(step.before, step.after);
+    },
+    redo() {
+      const step = undone.at(-1);
+      if (!step) return;
+      undone = undone.slice(0, -1);
+      done = [...done, step];
+      replay(step.after, step.before);
     },
   };
 }

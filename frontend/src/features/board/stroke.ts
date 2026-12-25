@@ -104,7 +104,7 @@ export function strokeBox(s: StrokeDoc): Box {
   return box;
 }
 
-function pointToSegment(p: Point, a: Point, b: Point): number {
+export function pointToSegment(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = dx * dx + dy * dy;

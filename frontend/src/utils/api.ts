@@ -642,7 +642,7 @@ export const tablesApi = {
 // ---- the endless board (0019) -----------------------------------------------------------
 
 export const boardApi = {
-  /** Everything that changed after `since` (0 = the whole board), a page at a time. */
+  /** Everything that changed after `since` (-1 = the whole board), a page at a time. */
   load: async (since: number): Promise<BoardPage> => {
     const { data, error } = await supabase.rpc('get_board', { p_since: since });
     if (error) throw error;

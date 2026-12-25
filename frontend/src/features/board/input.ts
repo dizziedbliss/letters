@@ -1,37 +1,44 @@
-// Fingers, stylus, mouse, wheel and trackpad on the board, turned into drawing, erasing and moving.
+// Fingers, stylus, mouse, wheel and trackpad on the board. This file decides whether a press moves
+// the board or belongs to the tool in hand; what the tool does with it is in gestures.ts.
 //
-// One finger (or the mouse) uses the tool in hand. Two fingers always move and zoom. Once a stylus
-// has been used, fingers only move the board, so a resting palm never draws.
-import { addPoint, MAX_POINTS, type Draft } from './stroke';
-import { isPen, type Ink, type Tool } from './tools';
+// One finger (or the mouse) uses the tool. Two fingers always move and zoom. Once a stylus has been
+// used, fingers only move the board, so a resting palm never draws.
 import { toWorld, zoomAt, type Point, type View } from './view';
 
-const ERASER_PX = 9; // radius on screen
-const PINCH_GRACE_MS = 250; // a second finger this soon means "pinch", so the first one's mark is dropped
-const MIN_GAP_PX = 0.8;
+const PINCH_GRACE_MS = 250; // a second finger this soon means "pinch", so what the first one did is dropped
+const TAP_PX = 5; // less than this is a tap, not a drag
 const FLICK = 0.25; // px per ms
 
-export interface InputHandlers {
-  tool(): Tool;
-  ink(): Ink;
-  /** The stroke being drawn changed; null = nothing being drawn. */
-  onDraft(d: Draft | null): void;
-  onStroke(d: Draft): void;
-  /** The eraser went from a to b (world). */
-  onErase(a: Point, b: Point, radius: number): void;
-  /** Eraser lifted: remove what it touched, or not. */
-  onEraseEnd(remove: boolean): void;
-  /** The hand is dragging the board (for the cursor). */
+/** Where the pointer went, in world units. */
+export interface Step extends Point {
+  pressure: number;
+}
+
+/** What a tool does from press to release. */
+export interface Session {
+  move(steps: Step[], e: PointerEvent): void;
+  /** `keep` false = called off (a pinch, or Esc): put things back. */
+  end(keep: boolean): void;
+}
+
+/** "Drag the board instead", and what to do if it turns out to be just a tap. */
+export interface Pan {
+  pan: true;
+  tap?: () => void;
+}
+
+export interface Hands {
+  press(p: Step, e: PointerEvent): Session | Pan;
+  /** The board is being dragged (for the cursor). */
   onGrab(on: boolean): void;
 }
 
 type Gesture =
   | { kind: 'none' }
-  | { kind: 'draw'; pointer: number; touch: boolean; since: number; draft: Draft }
-  | { kind: 'erase'; pointer: number; touch: boolean; since: number; last: Point }
-  | { kind: 'move'; vx: number; vy: number; at: number };
+  | { kind: 'tool'; pointer: number; touch: boolean; since: number; session: Session }
+  | { kind: 'move'; vx: number; vy: number; at: number; travelled: number; tap?: () => void };
 
-export function attachInput(root: HTMLElement, view: View, on: InputHandlers): () => void {
+export function attachInput(root: HTMLElement, view: View, hands: Hands): () => void {
   const down = new Map<number, Point>();
   let gesture: Gesture = { kind: 'none' };
   let stylusSeen = false;
@@ -39,59 +46,50 @@ export function attachInput(root: HTMLElement, view: View, on: InputHandlers): (
 
   const spot = (e: PointerEvent | WheelEvent): Point => ({ x: e.clientX, y: e.clientY });
 
-  /** Finish what's being drawn or erased. `keep` false throws it away. */
+  /** End what's going on. `keep` false calls it off. */
   const finish = (keep: boolean) => {
     const g = gesture;
     gesture = { kind: 'none' };
-    if (g.kind === 'draw') {
-      if (keep) on.onStroke(g.draft);
-      on.onDraft(null);
-    }
-    if (g.kind === 'erase') on.onEraseEnd(keep);
-    if (g.kind === 'move') on.onGrab(false);
+    if (g.kind === 'tool') g.session.end(keep);
+    if (g.kind === 'move') hands.onGrab(false);
   };
 
-  const startMove = () => {
-    gesture = { kind: 'move', vx: 0, vy: 0, at: performance.now() };
-    on.onGrab(true);
+  const startMove = (tap?: () => void) => {
+    gesture = { kind: 'move', vx: 0, vy: 0, at: performance.now(), travelled: 0, tap };
+    hands.onGrab(true);
   };
+
+  const step = (e: PointerEvent): Step => ({ ...toWorld(view.get(), spot(e)), pressure: e.pressure || 0.5 });
 
   const onDown = (e: PointerEvent) => {
+    if ((e.target as Element).closest('textarea')) return; // placing the cursor in the words
     const touch = e.pointerType === 'touch';
     if (!touch && e.button !== 0 && !(e.button === 1 && e.pointerType === 'mouse')) return;
     if (e.pointerType === 'pen') {
       stylusSeen = true;
       down.clear(); // a palm that landed first
       finish(false);
-    } else if ((gesture.kind === 'draw' || gesture.kind === 'erase') && !(touch && gesture.touch)) {
+    } else if (gesture.kind === 'tool' && !(touch && gesture.touch)) {
       return; // busy with the stylus or mouse: ignore the rest
     }
     e.preventDefault();
-    (document.activeElement as HTMLElement | null)?.blur?.(); // so the keyboard talks to the board
+    (document.activeElement as HTMLElement | null)?.blur?.(); // done typing; the keyboard talks to the board
     view.stop();
     root.setPointerCapture(e.pointerId);
-    const p = spot(e);
-    down.set(e.pointerId, p);
+    down.set(e.pointerId, spot(e));
 
-    if (gesture.kind === 'draw' || gesture.kind === 'erase') {
+    if (gesture.kind === 'tool') {
       finish(performance.now() - gesture.since > PINCH_GRACE_MS);
-      startMove();
+      return startMove();
+    }
+    if (gesture.kind === 'move') {
+      gesture.tap = undefined; // another finger joins: a pinch
       return;
     }
-    if (gesture.kind === 'move') return; // another finger joins the pinch
-
-    const tool = on.tool();
-    if (tool === 'hand' || space || e.button === 1 || (touch && stylusSeen)) return startMove();
-    const base = { pointer: e.pointerId, touch, since: performance.now() };
-    const world = toWorld(view.get(), p);
-    if (isPen(tool)) {
-      const draft: Draft = { pen: tool, ...on.ink(), stylus: e.pointerType === 'pen', points: [[world.x, world.y, e.pressure || 0.5]] };
-      gesture = { kind: 'draw', ...base, draft };
-      on.onDraft(draft);
-    } else {
-      gesture = { kind: 'erase', ...base, last: world };
-      on.onErase(world, world, ERASER_PX / view.get().zoom);
-    }
+    if (space || e.button === 1 || (touch && stylusSeen)) return startMove();
+    const what = hands.press(step(e), e);
+    if ('pan' in what) startMove(what.tap);
+    else gesture = { kind: 'tool', pointer: e.pointerId, touch, since: performance.now(), session: what };
   };
 
   const middle = (): Point & { spread: number } => {
@@ -118,27 +116,14 @@ export function attachInput(root: HTMLElement, view: View, on: InputHandlers): (
       g.vx += ((b.x - a.x) / dt - g.vx) * k;
       g.vy += ((b.y - a.y) / dt - g.vy) * k;
       g.at = now;
+      g.travelled += Math.hypot(b.x - a.x, b.y - a.y);
       return;
     }
     if (g.kind === 'none' || g.pointer !== e.pointerId) return;
     down.set(e.pointerId, spot(e));
-    const camera = view.get();
     // browsers bundle fast movement into one event; the in-between points keep curves round
     const steps = e.getCoalescedEvents?.() ?? [];
-    for (const step of steps.length ? steps : [e]) {
-      const p = toWorld(camera, spot(step));
-      if (g.kind === 'draw') {
-        addPoint(g.draft, p, step.pressure || 0.5, MIN_GAP_PX / camera.zoom);
-        if (g.draft.points.length >= MAX_POINTS) {
-          on.onStroke(g.draft);
-          g.draft = { ...g.draft, points: g.draft.points.slice(-1) };
-        }
-      } else {
-        on.onErase(g.last, p, ERASER_PX / camera.zoom);
-        g.last = p;
-      }
-    }
-    if (g.kind === 'draw') on.onDraft(g.draft);
+    g.session.move((steps.length ? steps : [e]).map(step), e);
   };
 
   const onUp = (e: PointerEvent) => {
@@ -147,6 +132,7 @@ export function attachInput(root: HTMLElement, view: View, on: InputHandlers): (
     if (g.kind === 'move') {
       if (down.size) return; // still a finger on the board: keep moving with it
       finish(true);
+      if (e.type === 'pointerup' && g.travelled < TAP_PX) return g.tap?.();
       if (e.type === 'pointerup' && performance.now() - g.at < 50 && Math.hypot(g.vx, g.vy) > FLICK) view.glide(g.vx, g.vy);
     } else if (g.kind !== 'none' && g.pointer === e.pointerId) {
       finish(true);
@@ -160,8 +146,8 @@ export function attachInput(root: HTMLElement, view: View, on: InputHandlers): (
     const dy = e.deltaY * unit;
     if (e.ctrlKey || e.metaKey) {
       // a trackpad pinch arrives as ctrl + wheel with small steps; a mouse wheel sends big ones
-      const step = Math.max(-30, Math.min(30, dy));
-      view.set(zoomAt(view.get(), spot(e), Math.exp(-step * 0.01)));
+      const amount = Math.max(-30, Math.min(30, dy));
+      view.set(zoomAt(view.get(), spot(e), Math.exp(-amount * 0.01)));
       return;
     }
     const sideways = e.shiftKey && !dx; // shift + wheel, where the browser doesn't swap it itself
@@ -171,7 +157,7 @@ export function attachInput(root: HTMLElement, view: View, on: InputHandlers): (
 
   const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && !!e.target.closest('input, textarea, button, [contenteditable="true"], [role="alertdialog"]');
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && (gesture.kind === 'draw' || gesture.kind === 'erase')) finish(false);
+    if (e.key === 'Escape' && gesture.kind === 'tool') finish(false);
     if (e.code !== 'Space' || typing(e)) return;
     e.preventDefault();
     if (space === (e.type === 'keydown')) return;
