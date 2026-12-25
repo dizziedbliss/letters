@@ -30,6 +30,7 @@ function App() {
           <Route path="/games/realm" element={guard(<pages.realm />)} />
           <Route path="/games/jigsaw" element={guard(<pages.jigsaw />)} />
           <Route path="/games/pawdo" element={guard(<pages.pawdo />)} />
+          <Route path="/board" element={guard(<pages.board />)} />
         </Routes>
       </Suspense>
     </ErrorBoundary>

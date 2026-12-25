@@ -1,7 +1,7 @@
 # letters
 
 A private site for two people, Max and Saumi: letters to each other (locks, quotas, replies), an
-intro page each one builds for the other, a shared drawing gate, and games (jigsaw, Gold & Glory,
+intro page each one builds for the other, a shared drawing gate, an endless board, and games (jigsaw, Gold & Glory,
 Paw-do). Live at `us.dizziedbliss.lol`. Exactly two accounts; sign-ups are off.
 
 Personal project, but it's live and they really use it: the git, secrets and production rules

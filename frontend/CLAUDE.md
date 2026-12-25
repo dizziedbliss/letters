@@ -16,7 +16,7 @@ the 3D games.
 - `src/demo/`: the fake Supabase for `npm run demo`. `fakeFetch.ts` speaks just enough PostgREST,
   GoTrue and Storage, and copies the real lock rules; `seed.ts` is the starting data.
 - `src/pages/`: one per route, each lazy-loaded through `src/routes.ts`.
-- `src/features/<area>/`: the code for one area (letters, intro, editor, gate, games, media).
+- `src/features/<area>/`: the code for one area (letters, intro, editor, gate, board, games, media).
   `src/components/`: shared pieces (page-transition wipe, tile background, toast, confirm, guards).
 
 ## Rules

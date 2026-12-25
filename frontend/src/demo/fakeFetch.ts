@@ -341,6 +341,23 @@ function rpc(name: string, args: Row, me: string | null): Response {
     writeTable('pawdo', { ...g, doc: args.p_doc, version: g.version + 1 });
     return json(g.version + 1);
   }
+  // The board: its own key too, so two demo tabs share it
+  if (name === 'get_board') {
+    const since = args.p_since as number;
+    const news = readBoard().filter((r) => r.rev > since && (since > 0 || r.doc !== null)).sort((a, b) => a.rev - b.rev);
+    return json({ rev: news.at(-1)?.rev ?? since, more: false, items: news });
+  }
+  if (name === 'save_board') {
+    const rows = new Map(readBoard().map((r) => [r.id, r]));
+    let rev = Math.max(0, ...[...rows.values()].map((r) => r.rev));
+    for (const it of args.p_items as DemoBoardItem[]) {
+      const old = rows.get(it.id);
+      if (it.doc === null && !old) continue;
+      rows.set(it.id, { id: it.id, kind: it.kind ?? old!.kind, z: it.z ?? old!.z, doc: it.doc, rev: ++rev });
+    }
+    writeBoard([...rows.values()]);
+    return json(null, 204);
+  }
   if (name === 'clear_gate') {
     writeGate([]);
     return json(null, 204);
@@ -402,6 +419,30 @@ const readJigsaw = (): DemoJigsaw | null => {
 const writeJigsaw = (g: DemoJigsaw) => {
   try {
     localStorage.setItem(JIGSAW_KEY, JSON.stringify(g));
+  } catch {
+    // full: the demo just forgets
+  }
+};
+
+interface DemoBoardItem {
+  id: string;
+  kind: string;
+  z: number;
+  /** null = removed */
+  doc: unknown;
+  rev: number;
+}
+const BOARD_KEY = 'letters-demo-board';
+const readBoard = (): DemoBoardItem[] => {
+  try {
+    return JSON.parse(localStorage.getItem(BOARD_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+};
+const writeBoard = (rows: DemoBoardItem[]) => {
+  try {
+    localStorage.setItem(BOARD_KEY, JSON.stringify(rows));
   } catch {
     // full: the demo just forgets
   }
