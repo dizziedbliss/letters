@@ -132,7 +132,7 @@ export const WritePage: React.FC = () => {
       .catch(fail);
     otherName().then(setReader).catch(() => {});
     threadsApi.unread().then(setUnread).catch(() => {});
-  }, [fail]);
+  }, [fail, fromLastTime]);
 
   // load the body whenever a different letter is opened
   useEffect(() => {
