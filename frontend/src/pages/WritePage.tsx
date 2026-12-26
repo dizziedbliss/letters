@@ -273,7 +273,7 @@ export const WritePage: React.FC = () => {
 
   const onEditorReady = useCallback((editor: LetterEditorInstance) => {
     editorRef.current = editor;
-  }, [fromLastTime]);
+  }, []);
 
   const quick = (a: QuickAction) => {
     const editor = editorRef.current;
