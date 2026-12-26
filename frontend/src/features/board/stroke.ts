@@ -76,14 +76,13 @@ const pointsOf = (s: StrokeDoc) => {
   return out;
 };
 
-const paths = new WeakMap<StrokeDoc, string>();
-/** Path of a saved stroke, relative to its (x, y). Worked out once per stroke. */
+const paths = new WeakMap<number[], { size: number; d: string }>();
+/** Path of a saved stroke, relative to its (x, y). Moving or recolouring one keeps its path. */
 export function strokePath(s: StrokeDoc): string {
-  let d = paths.get(s);
-  if (d === undefined) {
-    d = outline(pointsOf(s), s.size, s.pen, !!s.pressure);
-    paths.set(s, d);
-  }
+  const had = paths.get(s.points);
+  if (had?.size === s.size) return had.d;
+  const d = outline(pointsOf(s), s.size, s.pen, !!s.pressure);
+  paths.set(s.points, { size: s.size, d });
   return d;
 }
 

@@ -659,4 +659,9 @@ export const boardApi = {
     const { error } = await supabase.rpc('save_board', { p_items: changes.map((c) => c.item ?? { id: c.id, doc: null }) });
     if (error) throw error;
   },
+  /** Buzz the other person that you're drawing. The database keeps it to once an hour. */
+  announce: async (): Promise<void> => {
+    const { error } = await supabase.rpc('announce_board');
+    if (error) throw error;
+  },
 };

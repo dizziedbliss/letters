@@ -30,7 +30,8 @@ const small =
 /** The scrapbook: one endless board for the two of you. */
 export const BoardPage: React.FC = () => {
   const { go } = usePageTransition();
-  const { board, view, ui, returning } = useBoard();
+  const { board, view, ui, live, returning } = useBoard();
+  const { friend } = useSyncExternalStore(live.subscribe, live.get);
   const { items, loaded, sync, canUndo, canRedo } = useSyncExternalStore(board.subscribe, board.get);
   const state = useSyncExternalStore(ui.subscribe, ui.get);
   const percent = useSyncExternalStore(view.subscribe, () => Math.round(view.get().zoom * 100));
@@ -47,6 +48,10 @@ export const BoardPage: React.FC = () => {
   const fit = () => {
     const box = unionBox(boxes(board.get().items));
     if (box) view.flyTo(fitBox(box, window.innerWidth, window.innerHeight));
+  };
+  const goToFriend = () => {
+    const box = live.theirView();
+    if (box) view.flyTo(fitBox(box, window.innerWidth, window.innerHeight, 0));
   };
   const zoomTo = (zoom: number) => {
     const c = view.get();
@@ -140,7 +145,7 @@ export const BoardPage: React.FC = () => {
         bringIn([...e.dataTransfer.files], { x: e.clientX, y: e.clientY });
       }}
     >
-      <Surface board={board} view={view} ui={ui} />
+      <Surface board={board} view={view} ui={ui} live={live} />
 
       <header className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex justify-between gap-2 pointer-events-none">
         <div className={pill}>
@@ -157,7 +162,20 @@ export const BoardPage: React.FC = () => {
             </button>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="relative flex gap-2">
+          {friend && (
+            <button
+              type="button"
+              onClick={goToFriend}
+              title={`See what ${friend.name} sees`}
+              className={`${pill} board-pop gap-2 pl-2 pr-3 font-medium cursor-pointer hover:bg-[#f5f5f5] focus-visible:outline-2 focus-visible:outline-brand-purple max-sm:absolute max-sm:right-0 max-sm:top-12`}
+            >
+              <span aria-hidden="true" className="w-6 h-6 rounded-full bg-friend text-white grid place-items-center text-xs">
+                {friend.name.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="whitespace-nowrap">{friend.name} is here</span>
+            </button>
+          )}
           <div className={pill}>
             <button type="button" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!canUndo} onClick={board.undo} className={small}>
               <UndoIcon />
@@ -190,7 +208,7 @@ export const BoardPage: React.FC = () => {
           </button>
         </div>
       )}
-      {loaded && !items.length && (
+      {loaded && !items.length && !friend && (
         <p className="absolute inset-x-0 top-[38%] text-center font-hand text-2xl text-black/35 pointer-events-none px-8">all this space is yours. draw, stick, write anything</p>
       )}
 

@@ -58,6 +58,13 @@ const SAVE_AFTER_MS = 500; // strokes drawn quickly go out together
 const RETRY_MS = [3000, 8000, 20000, 60000];
 const BATCH = 50;
 
+/** Who wants to know about what's changed here (live.ts passes it on to the other person). */
+export interface Ears {
+  changed?(changes: Change[]): void;
+  /** Everything so far is in the database. */
+  saved?(): void;
+}
+
 export type Board = ReturnType<typeof createBoard>;
 
 export function createBoard(remote: Remote, outbox: Outbox) {
@@ -74,6 +81,8 @@ export function createBoard(remote: Remote, outbox: Outbox) {
   let fails = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let open = false;
+  let heard = new Set<string>(); // told live since the current load was asked for
+  let ears: Ears = {};
   let outboxRead = false;
 
   const emit = (patch: Partial<BoardState>, itemsChanged = false) => {
@@ -96,9 +105,11 @@ export function createBoard(remote: Remote, outbox: Outbox) {
 
   const load = async () => {
     for (let more = true; more; ) {
+      heard = new Set();
       const page = await remote.load(rev);
-      // something we changed and haven't saved yet beats what the database has
-      const news = page.changes.filter((c) => !pending.has(c.id));
+      // something we changed and haven't saved yet beats what the database has, and so does
+      // something they told us while this was on its way (their save of it comes after)
+      const news = page.changes.filter((c) => !pending.has(c.id) && !heard.has(c.id));
       if (news.length) put(news);
       rev = page.rev;
       more = page.more;
@@ -107,6 +118,7 @@ export function createBoard(remote: Remote, outbox: Outbox) {
   };
 
   const save = async () => {
+    const any = pending.size > 0;
     while (pending.size) {
       sending = new Map([...pending].slice(0, BATCH));
       sending.forEach((_, id) => pending.delete(id));
@@ -123,6 +135,7 @@ export function createBoard(remote: Remote, outbox: Outbox) {
       sending = new Map();
       keepUnsaved();
     }
+    if (any) ears.saved?.();
   };
 
   /** One at a time: a load that overlapped a save could bring back what was just changed. */
@@ -134,7 +147,7 @@ export function createBoard(remote: Remote, outbox: Outbox) {
       return;
     }
     running = true;
-    if (state.sync !== 'failed') emit({ sync: 'busy' });
+    if (state.sync !== 'failed' && (pending.size || !state.loaded)) emit({ sync: 'busy' }); // just looking for news stays quiet
     try {
       do {
         again = false;
@@ -158,6 +171,7 @@ export function createBoard(remote: Remote, outbox: Outbox) {
     if (!changes.length) return;
     put(changes);
     changes.forEach((c) => pending.set(c.id, c));
+    ears.changed?.(changes);
     emit(state.sync === 'failed' ? {} : { sync: 'busy' }, true);
     keepUnsaved();
     if (running) again = true;
@@ -215,6 +229,17 @@ export function createBoard(remote: Remote, outbox: Outbox) {
       open = false;
       clearTimeout(timer);
       if (pending.size) sync(false);
+    },
+    /** The other person did this just now. Theirs to save; ours wins while it's unsaved. */
+    hear(changes: Change[]) {
+      const news = changes.filter((c) => !pending.has(c.id) && !sending.has(c.id));
+      if (!news.length) return;
+      news.forEach((c) => heard.add(c.id));
+      put(news);
+      emit({}, true);
+    },
+    listen(to: Ears) {
+      ears = to;
     },
     /** Save what's waiting now, and fetch what the other person changed. */
     refresh: () => sync(true),

@@ -358,6 +358,13 @@ function rpc(name: string, args: Row, me: string | null): Response {
     writeBoard([...rows.values()]);
     return json(null, 204);
   }
+  if (name === 'announce_board') {
+    // no phones to buzz here: just remember when, for the once-an-hour rule
+    const told = Number(localStorage.getItem(`${BOARD_KEY}-told`) ?? 0);
+    if (Date.now() - told < 3_600_000) return json(false);
+    localStorage.setItem(`${BOARD_KEY}-told`, String(Date.now()));
+    return json(true);
+  }
   if (name === 'clear_gate') {
     writeGate([]);
     return json(null, 204);

@@ -1,7 +1,8 @@
 -- The scrapbook: one endless board you both draw on.
 -- Run in Supabase: SQL Editor > New query (after 0018). Only adds new things.
--- To undo: drop function public.get_board, public.save_board; drop table public.board_items;
--- drop sequence public.board_rev.
+-- To undo: drop function public.get_board, public.save_board, public.announce_board; drop table
+-- public.board_items; drop sequence public.board_rev; drop the two "board channel" policies on
+-- realtime.messages.
 --
 -- One row per thing on the board (a stroke, a note, a photo...).
 -- `doc` is what the app needs to draw it. The last write to an item wins. Every write gets the next
@@ -36,7 +37,8 @@ create policy "board readable by both" on public.board_items
   using (exists (select 1 from public.profiles p where p.id = (select auth.uid())));
 
 -- What changed after p_since, oldest first, in pages. p_since = -1 is the whole board, without the
--- removed items (0 would hide removals from a phone that first looked at an empty board). Ask again from the returned rev while `more` is true.
+-- removed items (0 would hide removals from a phone that first looked at an empty board). Ask
+-- again from the returned rev while `more` is true.
 create or replace function public.get_board(p_since bigint default -1)
 returns jsonb
 language sql
@@ -106,3 +108,51 @@ revoke all on function public.get_board(bigint) from public, anon;
 revoke all on function public.save_board(jsonb) from public, anon;
 grant execute on function public.get_board(bigint) to authenticated;
 grant execute on function public.save_board(jsonb) to authenticated;
+
+-- The outbox learns about the board
+alter table public.notifications drop constraint if exists notifications_kind_check;
+alter table public.notifications add constraint notifications_kind_check
+  check (kind in ('sent', 'unlocked', 'page', 'reply', 'reaction', 'test', 'game', 'board'));
+
+-- "I'm drawing and you're not here": buzz the other one, at most once an hour, and not while they're
+-- drawing too. Returns whether it did.
+create or replace function public.announce_board()
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_other uuid := public.other_user(auth.uid());
+begin
+  if v_me is null or not exists (select 1 from public.profiles where id = v_me) then
+    raise exception 'not signed in';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('board-news'));
+  if v_other is null
+     or exists (select 1 from public.notifications
+                where recipient = v_other and kind = 'board' and created_at > now() - interval '1 hour')
+     or exists (select 1 from public.board_items
+                where updated_by = v_other and updated_at > now() - interval '2 minutes') then
+    return false;
+  end if;
+  insert into public.notifications (recipient, kind, title, body, url)
+  values (v_other, 'board', public.display_name_of(v_me) || ' is on your scrapbook', 'come draw too :3', '/board');
+  return true;
+end;
+$$;
+
+revoke all on function public.announce_board() from public, anon;
+grant execute on function public.announce_board() to authenticated;
+
+-- Realtime: only the two of you can join the private "board" channel
+drop policy if exists "board channel listen" on realtime.messages;
+create policy "board channel listen" on realtime.messages
+  for select to authenticated
+  using (realtime.topic() = 'board' and exists (select 1 from public.profiles p where p.id = (select auth.uid())));
+
+drop policy if exists "board channel send" on realtime.messages;
+create policy "board channel send" on realtime.messages
+  for insert to authenticated
+  with check (realtime.topic() = 'board' and exists (select 1 from public.profiles p where p.id = (select auth.uid())));

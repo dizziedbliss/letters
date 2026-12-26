@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { boardApi, currentUserId } from '../../utils/api';
+import { joinRoom } from '../../lib/live';
+import { boardApi, currentUserId, myName } from '../../utils/api';
+import { createLive, type Live } from './live';
 import { createBoard, type Board, type Change, type Outbox } from './store';
 import { createUi, type Ui } from './ui';
 import { createView, type Camera, type View } from './view';
@@ -39,11 +41,27 @@ function lastCamera(): Camera | null {
 }
 
 /** The board and its camera, kept saved and fresh while the page is open. */
-export function useBoard(): { board: Board; view: View; ui: Ui; returning: boolean } {
+export function useBoard(): { board: Board; view: View; ui: Ui; live: Live; returning: boolean } {
   const [board] = useState(() => createBoard(boardApi, deviceOutbox()));
   const [ui] = useState(createUi);
   const [saved] = useState(lastCamera);
   const [view] = useState(() => createView(saved ?? { x: window.innerWidth / 2, y: window.innerHeight / 2, zoom: 1 }));
+
+  const [live] = useState(() => createLive({ board, view, ui, announce: boardApi.announce, join: joinRoom }));
+
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let left = false;
+    Promise.all([currentUserId(), myName().catch(() => null)])
+      .then(([id, name]) => {
+        if (id && !left) stop = live.start({ id, name: name ?? '' });
+      })
+      .catch(() => {}); // the board works without it
+    return () => {
+      left = true;
+      stop?.();
+    };
+  }, [live]);
 
   useEffect(() => {
     board.start();
@@ -72,5 +90,5 @@ export function useBoard(): { board: Board; view: View; ui: Ui; returning: boole
     };
   }, [board, view]);
 
-  return { board, view, ui, returning: saved !== null };
+  return { board, view, ui, live, returning: saved !== null };
 }

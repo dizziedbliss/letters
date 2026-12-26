@@ -16,6 +16,10 @@ The Scrapbook door (`/board`): one endless whiteboard for the two of them, laid 
 - `items.ts`: what each kind saves, its box, hits, resizing and turning. `stroke.ts` is the same for
   strokes, plus the outline (`perfect-freehand`).
 - `ItemView.tsx` draws each kind, `Words.tsx` is typing on them, `Selection.tsx` the purple frame.
+- `live.ts`: the other person, over the private "board" channel: who's there, cursors, strokes and
+  drags in progress (sent at most every 50 ms, only while someone's there), and every change the
+  moment it's made. It also decides when to buzz the other phone. `Friend.tsx` draws them,
+  `useSomeoneThere.ts` is the listen-only version for Home.
 - `Toolbar.tsx` is the bar, `Tray.tsx` the options above it for the tool or the selection.
 - `Surface.tsx`: puts items near the screen on the page, bottom to top, as DOM (so GIFs will play and
   can sit between strokes). The stroke being drawn is on a canvas on top until it's finished.
@@ -26,13 +30,10 @@ The Scrapbook door (`/board`): one endless whiteboard for the two of them, laid 
 - A new kind of item is a new `kind` string and a view in `ItemView.tsx`, listed in
   `items.ts`; the database takes any `kind`, and older pages keep kinds they don't know.
 - Sizes and positions are world units; only the camera knows about pixels.
+- **The database decides, live messages only hurry it along.** A change is sent as it's made and saved
+  after; then `saved` makes the other phone fetch, so a lost message never leaves the two different.
+- Every live message carries `who`. Your own second device gets changes, but never counts as company.
 - One thing you do is one undo step: `commit` for a finished change, or `nudge` while it's going on
   and `record` at the end (typing).
 - On a phone, dragging something moves the board unless it was tapped first.
 - Our own drawings for the tools (`art.tsx`), not Figma's artwork.
-
-## Not built yet
-
-Live: cursors, strokes as they're drawn, a dot on the home door, and a notification when one of them
-draws while the other isn't there (at most one an hour). Until then the other person's changes arrive
-when the page opens or gets focus.

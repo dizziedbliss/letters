@@ -77,5 +77,48 @@ reset role;
 set role anon;
 select get_board();
 select save_board('[]');
+
+\echo '--- 10. she draws alone: he gets one buzz, a second one within the hour is refused (expect t, f, then 1 row for Max to /board)'
 reset role;
+delete from board_items;
+delete from notifications where kind = 'board';
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'her', false) \gset
+select announce_board() as first;
+select announce_board() as second;
+reset role;
+select recipient = :'max' as for_max, title, url from notifications where kind = 'board';
+
+\echo '--- 11. an hour later it buzzes again, but not while he is drawing too (expect t, then f)'
+update notifications set created_at = now() - interval '61 minutes' where kind = 'board';
+set role authenticated;
+select announce_board() as an_hour_later;
+reset role;
+delete from notifications where kind = 'board';
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'max', false) \gset
+select save_board(jsonb_build_array(jsonb_build_object('id', :'one', 'kind', 'stroke', 'z', 1, 'doc', '{}'::jsonb)));
+select set_config('request.jwt.claim.sub', :'her', false) \gset
+select announce_board() as while_he_draws;
+
+\echo '--- 12. a stranger and someone signed out cannot buzz anyone (expect 2 errors)'
+select set_config('request.jwt.claim.sub', :'stranger', false) \gset
+select announce_board();
+reset role;
+set role anon;
+select announce_board();
+
+\echo '--- 13. the live channel: she can send and listen, a stranger can do neither (expect INSERT ok, 1, then error, 0)'
+reset role;
+set role authenticated;
+select set_config('realtime.topic', 'board', false) \gset
+select set_config('request.jwt.claim.sub', :'her', false) \gset
+insert into realtime.messages (topic) values ('board');
+select count(*) as she_hears from realtime.messages;
+select set_config('request.jwt.claim.sub', :'stranger', false) \gset
+insert into realtime.messages (topic) values ('board');
+select count(*) as stranger_hears from realtime.messages;
+reset role;
+delete from realtime.messages;
+delete from notifications where kind = 'board';
 delete from board_items;

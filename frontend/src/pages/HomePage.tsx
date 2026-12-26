@@ -8,6 +8,7 @@ import { usePageTransition } from '../components/transition/context';
 import { DoorTile } from '../components/hub/DoorTile';
 import { preloadAllWhenIdle } from '../routes';
 import { NotifyControl } from '../components/hub/NotifyControl';
+import { useSomeoneThere } from '../features/board/useSomeoneThere';
 import { useToast } from '../components/common/Toast';
 import { IconLetter, IconWrite, IconStar, IconPuzzle, IconPage, IconPin, IconUs } from '../components/hub/icons';
 
@@ -31,6 +32,7 @@ export const HomePage: React.FC = () => {
   const [other, setOther] = useState(() => recall<string>('other-name'));
   const [letters, setLetters] = useState(() => recall<IndexLetter[]>('letters'));
   const [replies, setReplies] = useState(() => recall<Map<number, number>>('replies')?.size ?? 0);
+  const drawing = useSomeoneThere();
   const [clock, setClock] = useState(timeNow);
 
   // Live coordinate readout follows the parallax without re-rendering
@@ -63,7 +65,7 @@ export const HomePage: React.FC = () => {
   const doors = [
     { label: 'Letters', code: '01', note: waiting ? `${waiting} FROM ${them} TO OPEN` : `ALL THE LETTERS FROM ${them}`, badge: waiting ? `${waiting} NEW` : undefined, icon: <IconLetter />, to: '/lettersPage', tilt: -0.6, big: true, className: 'col-span-2 min-h-[148px] md:row-span-2' },
     { label: 'Write', code: '02', note: `A LETTER FOR ${them}`, badge: replies ? `${replies} REPLIED` : undefined, icon: <IconWrite />, to: '/write', tilt: 0.9, className: 'min-h-[118px] md:min-h-[136px]' },
-    { label: 'Scrapbook', code: '03', note: 'DRAW // TOGETHER', icon: <IconPin />, to: '/board', tilt: -0.6, className: 'min-h-[118px]' },
+    { label: 'Scrapbook', code: '03', note: drawing ? 'GO DRAW TOGETHER' : 'DRAW // TOGETHER', live: drawing ? `${them} IS THERE` : undefined, icon: <IconPin />, to: '/board', tilt: -0.6, className: 'min-h-[118px]' },
     { label: 'Games', code: '04', note: 'PAW-DO // GOLD & GLORY // JIGSAW', icon: <IconPuzzle />, to: '/games', tilt: -0.9, className: 'min-h-[118px]' },
     { label: 'For you', code: '05', note: `THE PAGE ${them} MADE YOU`, icon: <IconPage />, to: '/letters', tilt: 0.8, className: 'min-h-[118px]' },
     { label: 'Favourites', code: '06', note: '', icon: <IconStar />, tilt: 0.4, className: 'md:col-span-2' },

@@ -14,6 +14,8 @@ interface DoorTileProps {
   to?: string;
   /** Something's waiting inside, e.g. "3 NEW". */
   badge?: string;
+  /** Someone's in there right now, e.g. "SAUMI IS THERE". Shown with a pulsing dot. */
+  live?: string;
   /** The main door: bigger lettering and icon. */
   big?: boolean;
   /** Slide in one after the other (off when a page is folding back into its tile). */
@@ -22,7 +24,7 @@ interface DoorTileProps {
 }
 
 /** A paper-white menu tile; its page grows out of it. Locked ones are greyed out and shake when tapped. */
-export const DoorTile: React.FC<DoorTileProps> = ({ label, code, note, icon, tilt, index, to, badge, big, entrance, className = '' }) => {
+export const DoorTile: React.FC<DoorTileProps> = ({ label, code, note, icon, tilt, index, to, badge, live, big, entrance, className = '' }) => {
   const { go } = usePageTransition();
   const [shaking, setShaking] = useState(false);
 
@@ -65,6 +67,12 @@ export const DoorTile: React.FC<DoorTileProps> = ({ label, code, note, icon, til
       <span className={`block font-display leading-none uppercase tracking-wide ${big ? 'text-[44px] md:text-[72px] mt-1.5' : to ? 'text-[28px] mt-1' : 'text-xl'}`}>{label}</span>
       <span className={`block font-mono text-[11px] leading-snug opacity-75 ${big ? 'mt-2.5 md:text-[13px]' : to ? 'mt-2' : 'mt-1'}`}>{to ? note : 'LOCKED'}</span>
 
+      {live && (
+        <span className="absolute top-2.5 right-2.5 bg-friend text-white font-mono text-[11px] font-bold px-2 py-1 flex items-center gap-1.5 animate-fade-in">
+          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+          {live}
+        </span>
+      )}
       {badge && <span className="absolute top-3 right-3 bg-brand-purple text-white font-mono text-[11px] font-bold px-2 py-1">{badge}</span>}
       {to ? (
         <span className="absolute left-0 right-0 bottom-0 h-[3px] bg-brand-purple origin-left scale-x-[0.25] group-hover:scale-x-100 transition-transform duration-300 ease-snap" />
