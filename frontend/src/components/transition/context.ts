@@ -1,27 +1,18 @@
 import { createContext, useContext } from 'react';
 
-export interface WipeLabel {
-  label: string;
-  code?: string;
+export interface GoOptions {
+  /** What was tapped: the new page grows out of it. Give it `data-door={to}` and the page shrinks back into it on return. */
+  from?: Element | null;
+  /** Moving along the dock: 1 = the new page comes from the right, -1 = from the left. */
+  slide?: 1 | -1;
 }
 
 export interface PageTransitionApi {
-  /** Sweep the bands in, show the label, navigate underneath, sweep them out. */
-  go: (to: string, label: WipeLabel) => void;
-  /** Start fully covered (boot on a fresh load), then sweep out. */
-  reveal: (label: WipeLabel) => void;
-  /** True while a wipe is running (e.g. a page mounting under the sweep). */
+  /** Go to a page inside the site. */
+  go: (to: string, options?: GoOptions) => void;
+  /** True while one page is turning into another (e.g. for a page mounting mid-way). */
   isBusy: () => boolean;
 }
-
-// One rhythm for every wipe, so the whole site feels like one machine
-export const WIPE = {
-  stagger: 90, // between bands
-  in: 650,
-  hold: 450,
-  bootHold: 900,
-  out: 650,
-};
 
 export const PageTransitionContext = createContext<PageTransitionApi | null>(null);
 

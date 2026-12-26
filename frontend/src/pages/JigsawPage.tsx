@@ -213,7 +213,7 @@ export const JigsawPage: React.FC = () => {
         <header className="flex items-center justify-between font-mono text-[11px] tracking-[0.18em]">
           <button
             type="button"
-            onClick={() => (game ? startOver() : go('/games', { label: 'Games', code: '04' }))}
+            onClick={() => (game ? startOver() : go('/games'))}
             className="underline underline-offset-4 decoration-ink/40 hover:decoration-ink cursor-pointer"
           >
             &larr; {game ? 'NEW PHOTO' : 'GAMES'}

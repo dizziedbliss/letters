@@ -1,4 +1,5 @@
 // Data layer: talks to Supabase directly, row-level security decides who sees what.
+import { forgetAll } from './remember';
 import type { PostgrestError } from '@supabase/supabase-js';
 import type { Cell } from '../components/background/TileGridBackground';
 import { supabase } from '../lib/supabase';
@@ -6,6 +7,7 @@ import { releasePush } from '../lib/push';
 import type { IntroDoc } from '../features/intro/doc';
 import type { Banner, LetterLook } from '../features/letters/banner';
 import type { CutDto, PieceDto } from '../features/games/jigsaw';
+import type { BoardPage, Change } from '../features/board/store';
 
 export interface Letter {
   id: number;
@@ -42,6 +44,7 @@ export async function login(code: string): Promise<boolean> {
 }
 
 export const logout = async () => {
+  forgetAll();
   // before signing out: dropping the subscription needs the session
   await releasePush().catch(() => {});
   try {
@@ -635,5 +638,30 @@ export const tablesApi = {
     const { data, error } = await supabase.rpc('move_table', { p_game: game, p_version: version, p_doc: doc });
     if (error) throw error;
     return (data as number | null) ?? null;
+  },
+};
+
+// ---- the endless board (0019) -----------------------------------------------------------
+
+export const boardApi = {
+  /** Everything that changed after `since` (-1 = the whole board), a page at a time. */
+  load: async (since: number): Promise<BoardPage> => {
+    const { data, error } = await supabase.rpc('get_board', { p_since: since });
+    if (error) throw error;
+    const d = data as { rev: number; more: boolean; items: { id: string; kind: string; z: number; doc: unknown }[] };
+    return {
+      rev: d.rev,
+      more: d.more,
+      changes: d.items.map((r) => ({ id: r.id, item: r.doc === null ? null : { id: r.id, kind: r.kind, z: r.z, doc: r.doc } })),
+    };
+  },
+  save: async (changes: Change[]): Promise<void> => {
+    const { error } = await supabase.rpc('save_board', { p_items: changes.map((c) => c.item ?? { id: c.id, doc: null }) });
+    if (error) throw error;
+  },
+  /** Buzz the other person that you're drawing. The database keeps it to once an hour. */
+  announce: async (): Promise<void> => {
+    const { error } = await supabase.rpc('announce_board');
+    if (error) throw error;
   },
 };

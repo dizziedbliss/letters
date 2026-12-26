@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { usePageTransition } from '../transition/context';
+import { preloadRoute } from '../../routes';
 import { IconLock } from './icons';
 
 interface DoorTileProps {
@@ -8,57 +10,76 @@ interface DoorTileProps {
   icon: React.ReactNode;
   tilt: number;
   index: number;
-  locked?: boolean;
-  onOpen?: () => void;
+  /** Where it leads. None = locked. */
+  to?: string;
+  /** Something's waiting inside, e.g. "3 NEW". */
+  badge?: string;
+  /** Someone's in there right now, e.g. "SAUMI IS THERE". Shown with a pulsing dot. */
+  live?: string;
+  /** The main door: bigger lettering and icon. */
+  big?: boolean;
+  /** Slide in one after the other (off when a page is folding back into its tile). */
+  entrance: boolean;
+  className?: string;
 }
 
-/** A paper-white menu tile. Locked ones are greyed out and shake when tapped. */
-export const DoorTile: React.FC<DoorTileProps> = ({ label, code, note, icon, tilt, index, locked, onOpen }) => {
+/** A paper-white menu tile; its page grows out of it. Locked ones are greyed out and shake when tapped. */
+export const DoorTile: React.FC<DoorTileProps> = ({ label, code, note, icon, tilt, index, to, badge, live, big, entrance, className = '' }) => {
+  const { go } = usePageTransition();
   const [shaking, setShaking] = useState(false);
 
-  const press = () => {
-    if (locked) {
-      setShaking(true);
-      setTimeout(() => setShaking(false), 400);
-      return;
-    }
-    onOpen?.();
+  const press = (e: React.MouseEvent) => {
+    if (to) return go(to, { from: e.currentTarget });
+    setShaking(true);
+    setTimeout(() => setShaking(false), 400);
   };
 
   return (
     <button
       type="button"
+      data-door={to}
+      onPointerEnter={() => to && preloadRoute(to)}
       onClick={press}
-      aria-disabled={locked || undefined}
+      aria-disabled={!to || undefined}
       style={
         {
           '--tilt': `${tilt}deg`,
-          animation: shaking
-            ? 'lock-shake 0.4s ease'
-            : 'tile-in 0.6s var(--ease-snap) both',
-          animationDelay: shaking ? '0s' : `calc(var(--t0, 0s) + ${300 + index * 80}ms)`,
+          animation: shaking ? 'lock-shake 0.4s ease' : entrance ? `tile-in 0.5s var(--ease-snap) ${120 + index * 55}ms both` : undefined,
           transform: `rotate(${tilt}deg)`,
         } as React.CSSProperties
       }
-      className={`group relative text-left overflow-hidden p-4 min-h-[112px] border-l-4 transition-[box-shadow,filter] duration-200 cursor-pointer ${
-        locked
-          ? 'bg-paper-deep/80 border-ink/20 text-ink/45'
-          : 'bg-white border-brand-purple text-ink shadow-[4px_4px_0_rgba(17,17,20,0.12)] hover:shadow-[6px_6px_0_rgba(97,0,216,0.35)] active:brightness-95'
-      }`}
+      className={`group relative text-left overflow-hidden border-l-4 transition-[box-shadow,scale,translate] duration-300 ease-snap cursor-pointer focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-purple ${
+        to
+          ? 'p-4 bg-white border-brand-purple text-ink shadow-[4px_4px_0_rgba(17,17,20,0.12)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_rgba(97,0,216,0.35)] active:scale-[0.97]'
+          : 'px-4 py-3 bg-paper-deep/80 border-ink/20 text-ink/60'
+      } ${className}`}
     >
       {/* ghosted icon */}
-      <span className="absolute -right-3 -bottom-3 w-24 h-24 opacity-[0.09] pointer-events-none">{icon}</span>
+      <span
+        className={`absolute pointer-events-none transition-transform duration-500 ease-snap ${to ? 'group-hover:-translate-x-1.5 group-hover:-translate-y-1.5 group-hover:-rotate-6' : ''} ${
+          big ? '-right-3 -bottom-5 w-36 h-36 md:w-60 md:h-60 opacity-[0.1]' : to ? '-right-3 -bottom-3 w-24 h-24 opacity-[0.09]' : 'hidden'
+        }`}
+      >
+        {icon}
+      </span>
 
-      <span className="font-mono text-[11px] tracking-[0.2em] opacity-60">{code}</span>
-      <span className="block font-display text-[28px] leading-none uppercase tracking-wide mt-1">{label}</span>
-      <span className="block font-mono text-[11px] mt-2 opacity-70">{locked ? 'LOCKED' : note}</span>
+      {to && <span className="block font-mono text-[11px] tracking-[0.2em] opacity-70">{code}</span>}
+      <span className={`block font-display leading-none uppercase tracking-wide ${big ? 'text-[44px] md:text-[72px] mt-1.5' : to ? 'text-[28px] mt-1' : 'text-xl'}`}>{label}</span>
+      <span className={`block font-mono text-[11px] leading-snug opacity-75 ${big ? 'mt-2.5 md:text-[13px]' : to ? 'mt-2' : 'mt-1'}`}>{to ? note : 'LOCKED'}</span>
 
-      {locked ? (
+      {live && (
+        <span className="absolute top-2.5 right-2.5 bg-friend text-white font-mono text-[11px] font-bold px-2 py-1 flex items-center gap-1.5 animate-fade-in">
+          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+          {live}
+        </span>
+      )}
+      {badge && <span className="absolute top-3 right-3 bg-brand-purple text-white font-mono text-[11px] font-bold px-2 py-1">{badge}</span>}
+      {to ? (
+        <span className="absolute left-0 right-0 bottom-0 h-[3px] bg-brand-purple origin-left scale-x-[0.25] group-hover:scale-x-100 transition-transform duration-300 ease-snap" />
+      ) : (
         <span className="absolute top-3 right-3 w-4 h-4">
           <IconLock />
         </span>
-      ) : (
-        <span className="absolute left-0 right-0 bottom-0 h-[3px] bg-brand-purple origin-left scale-x-[0.25] group-hover:scale-x-100 transition-transform duration-300 ease-[var(--ease-snap)]" />
       )}
     </button>
   );

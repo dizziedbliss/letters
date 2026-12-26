@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Scrapbook door is open: one endless board for the two of you at `/board`, laid out like FigJam. Marker, highlighter, washi tape and eraser; sticky notes, shapes, arrows, text, sections, tables and stamps; photos (pick, paste or drop them), GIFs and stickers. Move, resize, turn, recolour, copy and layer anything, and undo your own steps. Move around with two fingers, the mouse wheel or the hand. Everything saves by itself, and what you do without signal is kept on your device and saved when it's back. Needs migration `0019`.
+- The Scrapbook is live: you see each other's cursor, strokes as they're drawn, words as they're typed and things as they're dragged. "Saumi is here" shows at the top, and tapping it takes you to what they're looking at. The Scrapbook tile on Home shows when the other person is on the board. If you draw while they're not there, their phone gets a notification, at most one an hour. Needs migration `0019`.
 - Paw-do, cat ludo for the two of you at `/games/pawdo`: a sunny 3D garden with cat castles, a big die, cat stickers and sound, each on your own phone. Classic or Quick rules, and optional chaos tiles. Needs migration `0018`; without it the game plays on one phone.
 - Gold & Glory has sound: a lo-fi loop, dice clacks and a coin chime, each with a switch in the table menu.
 - Games door: Gold & Glory, a 3D fantasy board game for the two of you at `/games/realm`, each on your own phone (cel-shaded board, dice that tumble, pawn cats that hop square by square, a dungeon master who narrates and an opening story). Full rules: rent, doubles, the Dungeon, auctions, trades, mortgages, debts and bankruptcy, towers and keeps, two 16-card decks, and ending the tale early by counting the gold. The game is saved after every move, so closing or refreshing picks up where you were, and your partner's moves replay live. Chat and cat stickers cross the table. Needs migration `0016`.
@@ -26,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Getting around is smoother everywhere: a page grows out of the tile or letter you tap and folds back into it, and lists you've already seen show straight away, scrolled where you left them.
+- A bar at the bottom of Letters, Write and Games takes you to any section in one tap.
+- Home: Letters is now the biggest tile and shows how many are waiting, Write shows new replies, and the page made for you has its own tile. Letters opens straight to the list.
+- Letters and Write use the whole width on a laptop, with Random and "Open when" side by side. Shuffle hops across the letters before it opens one.
+- On the writing page, Delete moved into Settings. The way back stays on screen while you read a long letter.
 - **Breaking:** sent letters are final. Their words, title, banner, stickers, locks and notification text can no longer be changed. To fix one, unsend it (only possible until it's opened), edit it, and send it again.
 - A sent letter on the writing page shows a preview of exactly what the reader sees, with its replies underneath.
 - Opened letters can no longer be deleted.

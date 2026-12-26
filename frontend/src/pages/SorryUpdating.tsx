@@ -1,5 +1,4 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 import { usePageTransition } from '../components/transition/context';
 import { IntroRenderer } from '../features/intro/IntroRenderer';
 import { themeFor } from '../features/intro/doc';
@@ -12,7 +11,6 @@ interface LettersPageProps {
 
 /** My intro page ("Hello, ___"), built by the other person in the intro builder. */
 export const LettersPage: React.FC<LettersPageProps> = ({ onBack }) => {
-  const navigate = useNavigate();
   const { go } = usePageTransition();
   const doc = useMyIntroPage();
   const theme = doc ? themeFor(doc.background) : themeFor({ kind: 'preset', value: 'dark' });
@@ -21,7 +19,7 @@ export const LettersPage: React.FC<LettersPageProps> = ({ onBack }) => {
     if (onBack) {
       onBack();
     } else {
-      go('/home', { label: 'Home', code: '00' });
+      go('/home');
     }
   };
 
@@ -46,7 +44,7 @@ export const LettersPage: React.FC<LettersPageProps> = ({ onBack }) => {
       <main className="relative z-10 min-h-dvh flex flex-col justify-center pt-20 pb-12">
         {doc && (
           <div className="animate-fade-in">
-            <IntroRenderer doc={doc} onButton={() => navigate('/lettersPage')} />
+            <IntroRenderer doc={doc} onButton={() => go('/lettersPage')} />
           </div>
         )}
       </main>

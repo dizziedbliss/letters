@@ -1,25 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { logout, myName } from '../utils/api';
+import { letterIndex, logout, myName, otherName, threadsApi, type IndexLetter } from '../utils/api';
+import { recall, remember } from '../utils/remember';
 import { useParallax } from '../hooks/useParallax';
 import { Petals } from '../components/hub/Petals';
-import { markBootSeen, shouldBoot } from '../components/hub/boot';
-import { usePageTransition, WIPE } from '../components/transition/context';
+import { usePageTransition } from '../components/transition/context';
 import { DoorTile } from '../components/hub/DoorTile';
 import { preloadAllWhenIdle } from '../routes';
 import { NotifyControl } from '../components/hub/NotifyControl';
+import { useSomeoneThere } from '../features/board/useSomeoneThere';
 import { useToast } from '../components/common/Toast';
-import { IconLetter, IconWrite, IconStar, IconPuzzle, IconPin, IconUs } from '../components/hub/icons';
-
-// Placeholder names/notes: each door gets its own copy as we build its page.
-const DOORS = [
-  { label: 'Letters', code: '01', note: 'READ // OPEN', icon: <IconLetter />, to: '/letters', tilt: -1.2 },
-  { label: 'Write', code: '02', note: 'WRITE // SEND', icon: <IconWrite />, to: '/write', tilt: 0.9 },
-  { label: 'Favourites', code: '03', note: 'ARCHIVE', icon: <IconStar />, tilt: 0.8, locked: true },
-  { label: 'Games', code: '04', note: 'GOLD & GLORY // PAW-DO // JIGSAW', icon: <IconPuzzle />, to: '/games', tilt: -0.9 },
-  { label: 'Scrapbook', code: '05', note: 'BOARD', icon: <IconPin />, tilt: -0.6, locked: true },
-  { label: 'Us', code: '06', note: 'STATUS', icon: <IconUs />, tilt: 1.1, locked: true },
-] as const;
+import { IconLetter, IconWrite, IconStar, IconPuzzle, IconPage, IconPin, IconUs } from '../components/hub/icons';
 
 /** Depth = how many px a layer drifts at full tilt. Bigger = closer to the viewer. */
 const layer = (depth: number): React.CSSProperties => ({
@@ -34,13 +25,14 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const sceneRef = useRef<HTMLDivElement>(null);
   const coordRef = useRef<HTMLSpanElement>(null);
-  const { go, reveal, isBusy } = usePageTransition();
-
-  // Arriving through a wipe (login, back from a page) already looks like a boot.
-  // Otherwise (a refresh) start covered once per tab and sweep away.
-  const [arrivedMidWipe] = useState(isBusy);
-  const [boot] = useState(() => !arrivedMidWipe && shouldBoot());
-  const [name, setName] = useState<string | null>(null);
+  const { isBusy } = usePageTransition();
+  // Coming from another page, the tiles must already be in place for that page to fold into
+  const [entrance] = useState(() => !isBusy());
+  const [name, setName] = useState(() => recall<string>('my-name'));
+  const [other, setOther] = useState(() => recall<string>('other-name'));
+  const [letters, setLetters] = useState(() => recall<IndexLetter[]>('letters'));
+  const [replies, setReplies] = useState(() => recall<Map<number, number>>('replies')?.size ?? 0);
+  const drawing = useSomeoneThere();
   const [clock, setClock] = useState(timeNow);
 
   // Live coordinate readout follows the parallax without re-rendering
@@ -52,12 +44,10 @@ export const HomePage: React.FC = () => {
   useParallax(sceneRef, onFrame);
 
   useEffect(() => {
-    markBootSeen();
-    if (boot) reveal({ label: 'Welcome', code: '00' });
-  }, [boot, reveal]);
-
-  useEffect(() => {
-    myName().then(setName).catch(() => {});
+    myName().then((n) => n && setName(remember('my-name', n))).catch(() => {});
+    otherName().then((n) => n && setOther(remember('other-name', n))).catch(() => {});
+    letterIndex().then((l) => setLetters(remember('letters', l))).catch(() => {});
+    threadsApi.unread().then((u) => setReplies(remember('replies', u).size)).catch(() => {});
     preloadAllWhenIdle(); // the doors' pages are small; have them ready before a tap
     const tick = setInterval(() => setClock(timeNow()), 30_000);
     return () => clearInterval(tick);
@@ -70,11 +60,23 @@ export const HomePage: React.FC = () => {
     navigate('/', { replace: true });
   };
 
+  const waiting = letters?.filter((l) => !l.openedAt && !l.locked).length ?? 0;
+  const them = (other ?? 'them').toUpperCase();
+  const doors = [
+    { label: 'Letters', code: '01', note: waiting ? `${waiting} FROM ${them} TO OPEN` : `ALL THE LETTERS FROM ${them}`, badge: waiting ? `${waiting} NEW` : undefined, icon: <IconLetter />, to: '/lettersPage', tilt: -0.6, big: true, className: 'col-span-2 min-h-[148px] md:row-span-2' },
+    { label: 'Write', code: '02', note: `A LETTER FOR ${them}`, badge: replies ? `${replies} REPLIED` : undefined, icon: <IconWrite />, to: '/write', tilt: 0.9, className: 'min-h-[118px] md:min-h-[136px]' },
+    { label: 'Scrapbook', code: '03', note: drawing ? 'GO DRAW TOGETHER' : 'DRAW // TOGETHER', live: drawing ? `${them} IS THERE` : undefined, icon: <IconPin />, to: '/board', tilt: -0.6, className: 'min-h-[118px]' },
+    { label: 'Games', code: '04', note: 'PAW-DO // GOLD & GLORY // JIGSAW', icon: <IconPuzzle />, to: '/games', tilt: -0.9, className: 'min-h-[118px]' },
+    { label: 'For you', code: '05', note: `THE PAGE ${them} MADE YOU`, icon: <IconPage />, to: '/letters', tilt: 0.8, className: 'min-h-[118px]' },
+    { label: 'Favourites', code: '06', note: '', icon: <IconStar />, tilt: 0.4, className: 'md:col-span-2' },
+    { label: 'Us', code: '07', note: '', icon: <IconUs />, tilt: -0.5, className: 'md:col-span-2' },
+  ];
+  const rise = (ms: number) => (entrance ? `fade-up 0.5s var(--ease-snap) ${ms}ms both` : undefined);
+
   return (
     <div
       ref={sceneRef}
       className="relative min-h-dvh overflow-hidden bg-paper text-ink selection:bg-brand-cyan selection:text-black"
-      style={{ '--t0': boot ? `${WIPE.bootHold + 150}ms` : arrivedMidWipe ? '200ms' : '0ms' } as React.CSSProperties}
     >
       {/* ---- scene layers (back to front) ---- */}
       <div aria-hidden="true" className="absolute inset-[-40px] pointer-events-none" style={layer(6)}>
@@ -135,15 +137,15 @@ export const HomePage: React.FC = () => {
       <div className="relative z-10 min-h-dvh max-w-5xl mx-auto px-5 sm:px-8 py-5 flex flex-col justify-between">
         <header
           className="flex items-center justify-between font-mono text-[11px] tracking-[0.18em]"
-          style={{ animation: 'fade-up 0.5s var(--ease-snap) both', animationDelay: 'var(--t0)' }}
+          style={{ animation: rise(0) }}
         >
           <span>LETTERS // HOME</span>
           <span className="flex items-center gap-4">
-            <span>LOCAL {clock}</span>
+            <span className="bg-white/85 text-ink px-2 py-2 max-sm:hidden">LOCAL {clock}</span>
             <button
               type="button"
               onClick={signOut}
-              className="underline underline-offset-4 decoration-ink/40 hover:decoration-ink cursor-pointer"
+              className="bg-white text-ink px-3 py-2 hover:bg-ink hover:text-white transition-colors duration-200 cursor-pointer"
             >
               LOG OUT
             </button>
@@ -151,8 +153,8 @@ export const HomePage: React.FC = () => {
         </header>
 
         <section
-          className="py-10 sm:py-14"
-          style={{ animation: 'fade-up 0.7s var(--ease-snap) both', animationDelay: 'calc(var(--t0) + 120ms)' }}
+          className="py-6 md:py-10"
+          style={{ animation: rise(60) }}
         >
           <p className="font-mono text-[11px] tracking-[0.3em] text-ink/60">WELCOME BACK //</p>
           <h1 className="font-body italic font-normal text-[44px] sm:text-6xl leading-[1.05] mt-2 break-words">
@@ -164,19 +166,9 @@ export const HomePage: React.FC = () => {
           <NotifyControl onMessage={showToast} />
         </section>
 
-        <nav aria-label="Sections" className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 pb-4">
-          {DOORS.map((d, i) => (
-            <DoorTile
-              key={d.label}
-              label={d.label}
-              code={d.code}
-              note={d.note}
-              icon={d.icon}
-              tilt={d.tilt}
-              index={i}
-              locked={'locked' in d && d.locked}
-              onOpen={'to' in d ? () => go(d.to, { label: d.label, code: d.code }) : undefined}
-            />
+        <nav aria-label="Sections" className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 pb-4">
+          {doors.map((d, i) => (
+            <DoorTile key={d.label} {...d} index={i} entrance={entrance} />
           ))}
         </nav>
       </div>

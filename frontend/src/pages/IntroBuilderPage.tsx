@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { usePageTransition } from '../components/transition/context';
 import { isAuthError, publishTheirPage, saveTheirDraft, theirBuilderState } from '../utils/api';
 import { CONTENT_Z, DESIGN_WIDTH, MAX_SCALE, stickersBottom, ensureLettersButton, lettersButtonBlock, newId, parseDoc, starterDoc, themeFor, type ContentBlock, type IntroDoc, type Sticker } from '../features/intro/doc';
 import { useDocHistory } from '../features/intro/editor/useDocHistory';
@@ -24,6 +25,7 @@ const topBtn = 'h-9 px-3 rounded-full font-mono text-[11px] tracking-wider trans
  */
 export const IntroBuilderPage: React.FC = () => {
   const navigate = useNavigate();
+  const { go } = usePageTransition();
   const { show: showToast, node: toastNode } = useToast();
   const { confirm, dialog } = useConfirm();
   const history = useDocHistory(); // background + stickers (content lives in the editor)
@@ -157,7 +159,7 @@ export const IntroBuilderPage: React.FC = () => {
 
   const back = async () => {
     if (unsaved && !(await confirm({ title: 'Still saving', body: 'Leave anyway? The last few changes might not be saved.', confirmLabel: 'Leave', danger: true }))) return;
-    navigate('/write');
+    go('/write');
   };
 
   if (!doc || !initialContent) {

@@ -6,10 +6,8 @@ import ProtectedRoute from './components/common/ProtectedRoute'
 import { takeAfterLogin } from './utils/afterLogin'
 import { usePageTransition } from './components/transition/context'
 import { pages } from './routes'
+import { Blank } from './components/common/Blank'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
-
-// Same blank as ProtectedRoute's "checking" screen, so a page loading never flashes
-const Blank = () => <div className="min-h-dvh bg-[#151515]" />
 
 function App() {
   const { go } = usePageTransition()
@@ -19,7 +17,7 @@ function App() {
     <ErrorBoundary>
       <Suspense fallback={<Blank />}>
         <Routes>
-          <Route path="/" element={<LandingPage onEnter={() => go(takeAfterLogin() ?? '/home', { label: 'Welcome', code: '00' })} />} />
+          <Route path="/" element={<LandingPage onEnter={() => go(takeAfterLogin() ?? '/home')} />} />
           <Route path="/home" element={guard(<pages.home />)} />
           <Route path="/letters" element={guard(<pages.intro />)} />
           <Route path="/lettersPage" element={guard(<pages.letters />)} />
@@ -30,6 +28,7 @@ function App() {
           <Route path="/games/realm" element={guard(<pages.realm />)} />
           <Route path="/games/jigsaw" element={guard(<pages.jigsaw />)} />
           <Route path="/games/pawdo" element={guard(<pages.pawdo />)} />
+          <Route path="/board" element={guard(<pages.board />)} />
         </Routes>
       </Suspense>
     </ErrorBoundary>

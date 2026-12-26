@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Dock } from '../components/hub/Dock';
 import { usePageTransition } from '../components/transition/context';
 import { JigsawCard, PawDoCard, RealmCard } from '../features/games/GameCards';
 import { jigsawApi } from '../utils/api';
@@ -6,6 +7,7 @@ import { jigsawApi } from '../utils/api';
 /** Games: one card per game. Each opens its own page. */
 export const GamesPage: React.FC = () => {
   const { go } = usePageTransition();
+  const open = (to: string) => go(to, { from: document.querySelector(`[data-door="${to}"]`) });
   // a puzzle you're both in the middle of: say so on its card
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
@@ -30,11 +32,11 @@ export const GamesPage: React.FC = () => {
           backgroundSize: '36px 36px',
         }}
       />
-      <div className="relative z-10 mx-auto max-w-3xl px-5 py-5">
+      <div className="relative z-10 mx-auto max-w-3xl px-5 pt-5 pb-28">
         <header className="flex items-center justify-between font-mono text-[11px] tracking-[0.18em]">
           <button
             type="button"
-            onClick={() => go('/home', { label: 'Home', code: '00' })}
+            onClick={() => go('/home')}
             className="underline underline-offset-4 decoration-ink/40 hover:decoration-ink cursor-pointer"
           >
             &larr; HOME
@@ -42,12 +44,19 @@ export const GamesPage: React.FC = () => {
           <span>GAMES</span>
         </header>
 
-        <main className="mt-8 flex flex-col gap-4" style={{ animation: 'fade-up 0.5s var(--ease-snap) both' }}>
-          <RealmCard onOpen={() => go('/games/realm', { label: 'Gold & Glory', code: '04' })} />
-          <PawDoCard onOpen={() => go('/games/pawdo', { label: 'Paw-do', code: '04' })} />
-          <JigsawCard onOpen={() => go('/games/jigsaw', { label: 'Jigsaw', code: '04' })} label={waiting ? 'CONTINUE THE PUZZLE' : 'PLAY JIGSAW'} />
+        <main className="mt-8 flex flex-col gap-4">
+          <div data-door="/games/realm">
+            <RealmCard onOpen={() => open('/games/realm')} />
+          </div>
+          <div data-door="/games/pawdo">
+            <PawDoCard onOpen={() => open('/games/pawdo')} />
+          </div>
+          <div data-door="/games/jigsaw">
+            <JigsawCard onOpen={() => open('/games/jigsaw')} label={waiting ? 'CONTINUE THE PUZZLE' : 'PLAY JIGSAW'} />
+          </div>
         </main>
       </div>
+      <Dock />
     </div>
   );
 };

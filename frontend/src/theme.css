@@ -14,6 +14,7 @@
   --font-body: var(--font-cardo);
   --font-serif: var(--font-cardo);
   --font-display: "Anton", "Impact", sans-serif;
+  --font-hand: "Shantell Sans", "Comic Sans MS", cursive;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   /* --- FONT SIZES --- */
@@ -27,6 +28,7 @@
   /* --- BRAND COLORS --- */
   --color-brand-purple: #6100D8;
   --color-brand-purple-hover: #7814f0;
+  --color-friend: #d4246c; /* the other person, on the board */
   --color-brand-cyan: #00D8FF;
   --color-brand-black: #000000;
   --color-brand-white: #ffffff;
@@ -108,24 +110,16 @@
   to { transform: rotate(360deg); }
 }
 
-@keyframes wipe-in {
-  from { transform: translateX(115%); }
-  to { transform: translateX(0); }
-}
+/* One page turning into the next: components/transition moves these two pictures */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+[data-shrinking]::view-transition-old(root) { z-index: 1; }
+/* Anything with its own view-transition-name glides by itself (the dock and its marker) */
+::view-transition-group(*) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); }
 
-@keyframes wipe-out {
-  from { transform: translateX(0); }
-  to { transform: translateX(-115%); }
-}
-
-@keyframes wipe-text {
-  from { clip-path: inset(0 100% 0 0); transform: translateX(-24px); }
-  to { clip-path: inset(0 0 0 0); transform: translateX(0); }
-}
-
-@keyframes wipe-bar {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
+@keyframes loading-line {
+  from { transform: translateX(-60%); }
+  to { transform: translateX(260%); }
 }
 
 @keyframes lock-shake {
@@ -133,6 +127,19 @@
   25% { transform: translateX(-5px) rotate(var(--tilt, 0deg)); }
   75% { transform: translateX(5px) rotate(var(--tilt, 0deg)); }
 }
+
+/* The board's trays and buttons popping up */
+@keyframes board-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes board-land {
+  from { opacity: 0; transform: translateY(-14px) scale(1.18) rotate(3deg); }
+  60% { opacity: 1; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.board-land { animation: board-land 0.32s var(--ease-snap) both; }
+.board-pop { animation: board-pop 0.24s var(--ease-snap) both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
