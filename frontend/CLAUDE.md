@@ -17,13 +17,17 @@ the 3D games.
   GoTrue and Storage, and copies the real lock rules; `seed.ts` is the starting data.
 - `src/pages/`: one per route, each lazy-loaded through `src/routes.ts`.
 - `src/features/<area>/`: the code for one area (letters, intro, editor, gate, board, games, media).
-  `src/components/`: shared pieces (page-transition wipe, tile background, toast, confirm, guards).
+  `src/components/`: shared pieces (page transitions, the dock, tile background, toast, confirm, guards).
 
 ## Rules
 
 - **A new page touches three places:** the `<Route>` in `App.tsx`, and in `routes.ts` the `loaders`
   entry, the `pages` entry and a `BY_PATH` row (most specific prefix first). Without the `BY_PATH`
-  row the page isn't preloaded while the wipe plays.
+  row the page isn't preloaded when its door is tapped.
+- **Change page with `go()`** from `usePageTransition()`, not `navigate()`. Pass `{ from: element }` and
+  the page grows out of it; put `data-door="<path>"` on that element and the page folds back into it on
+  return, scrolled where it was. The main pages show `<Dock />`.
+- Lists that should show at once on return go through `utils/remember.ts` (memory only, wiped at sign-out).
 - **A new RPC or table the app uses is also built in `src/demo/fakeFetch.ts`** (an `rpc()` branch,
   or a `PK` entry for a table), or the demo breaks. Bump `STORE_KEY` when the fake data changes shape.
 - Demo-only code stays behind `import.meta.env.VITE_DEMO === '1'` and a dynamic `import()`, so the

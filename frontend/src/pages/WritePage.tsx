@@ -2,6 +2,8 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { useNavigate } from 'react-router-dom';
 import { usePageTransition } from '../components/transition/context';
 import { groupsApi, isAuthError, lettersApi, logout as apiLogout, otherName, threadsApi, type LetterGroup, type MyLetter } from '../utils/api';
+import { recall, remember } from '../utils/remember';
+import { Dock } from '../components/hub/Dock';
 import { LetterSettings } from '../features/letters/write/LetterSettings';
 import { GroupsSheet } from '../features/letters/write/GroupsSheet';
 import { useToast } from '../components/common/Toast';
@@ -37,9 +39,13 @@ const RULE_BADGE = { date: 'DATE', after: 'AFTER', manual: 'BY ME' } as const;
 export const WritePage: React.FC = () => {
   const navigate = useNavigate();
   const { go } = usePageTransition();
-  const [letters, setLetters] = useState<MyLetter[] | null>(null);
-  const [groups, setGroups] = useState<LetterGroup[]>([]);
-  const [reader, setReader] = useState<string | null>(null);
+  const [letters, setLetters] = useState(() => recall<MyLetter[]>('my-letters'));
+  const [fromLastTime] = useState(() => new Set(letters?.map((l) => l.id)));
+  useEffect(() => {
+    if (letters) remember('my-letters', letters);
+  }, [letters]);
+  const [groups, setGroups] = useState(() => recall<LetterGroup[]>('my-groups') ?? []);
+  const [reader, setReader] = useState(() => recall<string>('other-name'));
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [body, setBody] = useState<{ id: number; doc: unknown[]; banner: Banner | null; look: LetterLook | null } | null>(null);
   const [bannerPicker, setBannerPicker] = useState(false);
@@ -113,8 +119,12 @@ export const WritePage: React.FC = () => {
   useEffect(() => {
     Promise.all([lettersApi.mine(), groupsApi.mine()])
       .then(([l, g]) => {
-        setLetters(l);
-        setGroups(g);
+        setGroups(remember('my-groups', g));
+        // The list from last time was already on screen: keep what was typed or started in the meantime
+        setLetters((shown) => {
+          const newest = Math.max(0, ...l.map((x) => x.id));
+          return [...(shown ?? []).filter((x) => x.id > newest && !fromLastTime.has(x.id)), ...l.map((x) => ({ ...x, ...metaPatches.current.get(x.id) }))];
+        });
         // opened from a reply notification: /write?letter=12
         const want = Number(new URLSearchParams(window.location.search).get('letter'));
         if (want && l.some((x) => x.id === want)) setSelectedId(want);
@@ -263,7 +273,7 @@ export const WritePage: React.FC = () => {
 
   const onEditorReady = useCallback((editor: LetterEditorInstance) => {
     editorRef.current = editor;
-  }, []);
+  }, [fromLastTime]);
 
   const quick = (a: QuickAction) => {
     const editor = editorRef.current;
@@ -310,6 +320,7 @@ export const WritePage: React.FC = () => {
 
   const navBtn = 'text-white/50 hover:text-white text-sm font-body transition-colors cursor-pointer';
   const settings = selected && (
+    <>
     <LetterSettings
       letter={selected}
       letters={letters ?? []}
@@ -320,32 +331,47 @@ export const WritePage: React.FC = () => {
       onUnsend={unsend}
       onManageGroups={() => setShowGroups(true)}
     />
+      {!selected.openedAt && (
+        <button type="button" onClick={remove} className="mt-6 h-10 px-4 rounded-xl bg-white/[0.06] hover:bg-white/10 text-rose-300 font-mono text-[11px] tracking-wider cursor-pointer">
+          DELETE THIS LETTER
+        </button>
+      )}
+    </>
   );
 
   return (
     <div className="min-h-dvh bg-[#151515] text-white md:flex selection:bg-brand-cyan selection:text-black">
       {/* ---- letter list ---- */}
       <aside
-        className={`${selected ? 'hidden' : 'flex'} md:flex flex-col w-full md:w-[300px] md:h-dvh md:sticky md:top-0 border-r border-white/10 shrink-0`}
+        className={
+          selected ? 'hidden md:flex flex-col md:w-[300px] md:h-dvh md:sticky md:top-0 border-r border-white/10 shrink-0' : 'flex flex-col w-full max-w-[1040px] mx-auto sm:px-3 sm:pt-2'
+        }
       >
         <div className="flex items-center justify-between px-5 pt-6 pb-3">
-          <h1 className="font-heading font-medium text-2xl">
+          <h1 className={`font-heading font-medium tracking-tight ${selected ? 'text-2xl' : 'text-4xl sm:text-5xl'}`}>
             Write <span className="font-body italic font-normal">for {reader ?? '...'}</span>
           </h1>
           <div className="flex gap-4">
-            <button type="button" onClick={() => (flushAll(), go('/home', { label: 'Home', code: '00' }))} className={navBtn}>
-              home
-            </button>
-            <button type="button" onClick={logout} className={navBtn}>
-              log out
-            </button>
+            {selected ? (
+              <button type="button" onClick={() => (flushAll(), setSelectedId(null))} className={navBtn}>
+                all letters
+              </button>
+            ) : (
+              <button type="button" onClick={logout} className={navBtn}>
+                log out
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="px-5 pb-3 grid grid-cols-2 gap-2">
+        <div className={`px-5 pb-3 grid grid-cols-2 gap-2 ${selected ? '' : 'sm:max-w-[360px]'}`}>
           <button
             type="button"
-            onClick={() => (flushAll(), navigate('/write/intro'))}
+            data-door="/write/intro"
+            onClick={(e) => {
+              flushAll();
+              go('/write/intro', { from: e.currentTarget });
+            }}
             className="h-10 rounded-xl bg-white/[0.06] hover:bg-white/10 font-mono text-[10px] tracking-wider cursor-pointer"
           >
             THEIR PAGE ✎
@@ -359,7 +385,7 @@ export const WritePage: React.FC = () => {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-3 pb-8">
+        <div className={selected ? 'flex-1 overflow-y-auto px-3 pb-8' : 'px-3 pb-32 md:grid md:grid-cols-2 md:gap-x-8 items-start'}>
           {!letters && <p className="px-3 py-2 text-white/40 font-body italic">loading...</p>}
           {letters &&
             SECTIONS.map((sec) => {
@@ -415,15 +441,11 @@ export const WritePage: React.FC = () => {
             })}
         </div>
       </aside>
+      {!selected && <Dock dark beforeLeaving={flushAll} />}
 
       {/* ---- editor ---- */}
-      <main className={`${selected ? 'flex' : 'hidden'} md:flex flex-1 min-w-0`}>
-        {!selected ? (
-          <div className="hidden md:flex flex-1 items-center justify-center text-white/30 font-body italic text-xl">
-            pick a letter or start a new one
-          </div>
-        ) : (
-          <>
+      {selected && (
+        <main key={selected.id} className="flex flex-1 min-w-0 animate-fade-in">
             <div className="flex-1 min-w-0">
               <div className="sticky top-0 z-20 bg-[#151515]/90 backdrop-blur border-b border-white/5">
                 <div className="max-w-[720px] mx-auto h-14 px-4 flex items-center gap-3">
@@ -463,9 +485,6 @@ export const WritePage: React.FC = () => {
                   >
                     SETTINGS
                   </button>
-                  <button type="button" onClick={remove} className="h-9 px-3 rounded-full bg-white/[0.06] text-rose-300 font-mono text-[10px] tracking-wider cursor-pointer">
-                    DELETE
-                  </button>
                 </div>
               </div>
 
@@ -474,7 +493,7 @@ export const WritePage: React.FC = () => {
               {showSettings && <div className="lg:hidden max-w-[720px] mx-auto px-5 pt-5 pb-2 border-b border-white/5 bg-[#151515]">{settings}</div>}
 
               <div
-                className="relative min-h-[calc(100dvh-104px)] pt-6 pb-24"
+                className="relative pt-6 pb-24 min-h-[calc(100dvh-56px)]"
                 style={{ backgroundColor: themeFor(look.background).bg }}
                 onClick={() => setSelectedSticker(null)}
               >
@@ -568,9 +587,8 @@ export const WritePage: React.FC = () => {
               <p className="font-display uppercase text-xl tracking-wide mb-5">Locks & settings</p>
               {settings}
             </aside>
-          </>
-        )}
-      </main>
+        </main>
+      )}
 
       {showGroups && <GroupsSheet groups={groups} onChange={setGroups} onClose={() => setShowGroups(false)} />}
       {bannerPicker && (

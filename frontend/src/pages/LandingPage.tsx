@@ -29,7 +29,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnter }) => {
   const { confirm, dialog } = useConfirm();
 
   // Typing the code takes a few seconds; fetch the hub meanwhile
-  useEffect(() => preloadRoute('/home'), []);
+  useEffect(() => {
+    preloadRoute('/home');
+  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session ? 'in' : 'out'));

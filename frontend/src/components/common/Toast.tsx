@@ -18,7 +18,7 @@ export function useToast(ms = 2800) {
     <div
       key={toast.id}
       role={toast.kind === 'error' ? 'alert' : 'status'}
-      className={`fixed left-1/2 -translate-x-1/2 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-50 max-w-[90vw] px-5 py-3 rounded-2xl font-body text-base shadow-[0_10px_40px_rgba(0,0,0,0.5)] animate-fade-in ${
+      className={`fixed left-1/2 [translate:-50%] bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-50 max-w-[90vw] px-5 py-3 rounded-2xl font-body text-base shadow-[0_10px_40px_rgba(0,0,0,0.5)] animate-fade-in ${
         toast.kind === 'error' ? 'bg-rose-500 text-white' : 'bg-brand-cyan text-black'
       }`}
     >

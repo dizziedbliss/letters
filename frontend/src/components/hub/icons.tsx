@@ -47,3 +47,14 @@ export const IconLock = () => (
     <path d="M8 11V8a4 4 0 0 1 8 0v3" />
   </svg>
 );
+export const IconHome = () => (
+  <svg {...base}>
+    <path d="M4 11.5L12 4.5l8 7M6 10v9.5h12V10M10 19.5v-5h4v5" />
+  </svg>
+);
+export const IconPage = () => (
+  <svg {...base}>
+    <rect x="4" y="4" width="16" height="16" rx="1" />
+    <path d="M4 8h16M12 17.5c-3-2-3.5-3.2-3.5-4.3a1.7 1.7 0 0 1 3.5-.4 1.7 1.7 0 0 1 3.5.4c0 1.1-.5 2.3-3.5 4.3z" />
+  </svg>
+);

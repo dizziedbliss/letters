@@ -59,7 +59,7 @@ All from `frontend/`, in this order before calling anything done:
 
 ## Gotchas
 
-- **Playwright:** the first screenshot after navigating is blank (the page-transition wipe), so take
-  a second one. A relative screenshot `filename` lands in the repo root; delete those PNGs before
+- **Playwright:** a screenshot right after navigating catches the page transition halfway, so wait
+  about 600 ms. A relative screenshot `filename` lands in the repo root; delete those PNGs before
   committing. Headless Chromium has no emoji font, so emoji show as boxes, which isn't a bug.
   `file:` URLs are blocked: serve scratch HTML with `python3 -m http.server`.

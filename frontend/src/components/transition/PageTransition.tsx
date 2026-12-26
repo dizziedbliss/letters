@@ -1,157 +1,93 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { PageTransitionContext, WIPE, type WipeLabel } from './context';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { preloadRoute } from '../../routes';
+import { PageTransitionContext, type GoOptions } from './context';
+import { grow, rise, settle, shrink, slide, type Rect } from './motion';
 
-type Phase = 'idle' | 'in' | 'hold' | 'out';
+const SLOW_MS = 200; // a page still downloading after this shows the loading line
+const GIVE_UP_MS = 3000; // never leave the screen frozen on a page that won't come
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const BAND_MS = WIPE.in - WIPE.stagger * 2;
-const EASE_IN = 'cubic-bezier(0.2, 0.8, 0.2, 1)'; // decelerate onto the screen
-const EASE_OUT = 'cubic-bezier(0.6, 0, 0.2, 1)'; // snap off it
-
-// Back to front. Each band is a slanted panel wider than the screen.
-const BANDS = ['bg-ink', 'bg-brand-purple', 'bg-paper'];
-
-const bandAnimation = (phase: Phase, i: number) => {
-  if (phase === 'hold') return 'none';
-  if (phase === 'in') return `wipe-in ${BAND_MS}ms ${EASE_IN} ${i * WIPE.stagger}ms both`;
-  // leave front-first, so the layers peel away
-  return `wipe-out ${BAND_MS}ms ${EASE_OUT} ${(BANDS.length - 1 - i) * WIPE.stagger}ms both`;
+const rectOf = (el: Element): Rect | null => {
+  const r = el.getBoundingClientRect();
+  const seen = r.bottom > 0 && r.top < window.innerHeight && r.width > 0;
+  return seen ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
 };
 
-const Wipe: React.FC<{ phase: Phase; label: WipeLabel }> = ({ phase, label }) => {
-  const textDelay = phase === 'hold' ? 80 : WIPE.stagger * 2 + 260;
-  const barMs = phase === 'hold' ? WIPE.bootHold : WIPE.in + WIPE.hold;
-
-  return (
-    <div aria-hidden="true" className="fixed inset-0 z-50 overflow-hidden pointer-events-auto">
-      {BANDS.map((bg, i) => (
-        <div
-          key={bg}
-          className={`absolute inset-y-0 left-[-30vw] w-[160vw] ${bg}`}
-          style={{
-            clipPath: 'polygon(15% 0, 100% 0, 85% 100%, 0 100%)',
-            animation: bandAnimation(phase, i),
-          }}
-        >
-          {i === BANDS.length - 1 && (
-            <>
-              {/* blueprint grid + accent slab on the front panel */}
-              <div
-                className="absolute inset-0 opacity-50"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(rgba(17,17,20,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(17,17,20,0.08) 1px, transparent 1px)',
-                  backgroundSize: '36px 36px',
-                }}
-              />
-              <div
-                className="absolute inset-y-0 left-[77%] w-[9vw] bg-brand-purple"
-                style={{ clipPath: 'polygon(40% 0, 100% 0, 60% 100%, 0 100%)' }}
-              />
-              <svg
-                className="absolute top-[18%] left-[72%] w-[60vmin] h-[60vmin]"
-                viewBox="0 0 100 100"
-                fill="none"
-              >
-                <circle cx="50" cy="50" r="46" stroke="rgba(17,17,20,0.25)" strokeWidth="0.4" strokeDasharray="1 2" />
-                <g style={{ transformOrigin: '50px 50px', animation: 'ring-spin 3s linear infinite' }}>
-                  <circle cx="50" cy="50" r="38" stroke="#00D8FF" strokeWidth="1.2" strokeDasharray="20 220" />
-                </g>
-              </svg>
-
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(86vw,760px)] text-ink">
-                <p className="font-mono text-[11px] sm:text-xs tracking-[0.3em] text-ink/70">
-                  // {label.code ?? '00'} &nbsp;—&nbsp; NOW LOADING
-                </p>
-                <h2
-                  className="font-display uppercase leading-[0.9] mt-3 break-words"
-                  style={{
-                    fontSize: 'clamp(64px, 19vw, 168px)',
-                    animation: `wipe-text 420ms ${EASE_IN} ${textDelay}ms both`,
-                  }}
-                >
-                  {label.label}
-                </h2>
-                <div className="mt-4 h-[5px] w-full bg-ink/10 overflow-hidden">
-                  <div
-                    className="h-full w-full bg-brand-purple origin-left"
-                    style={{ animation: `wipe-bar ${barMs}ms linear both` }}
-                  />
-                </div>
-                <p className="mt-3 font-mono text-[10px] tracking-[0.25em] text-ink/50 flex justify-between">
-                  <span>SYS // LETTERS</span>
-                  <span>SECURE LINK</span>
-                </p>
-              </div>
-            </>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-};
-
-/** Owns the full-screen wipe. Lives above the routes, so it survives the page change. */
+/** Turns one page into the next. Lives above the routes, so it survives the page change. */
 export const PageTransitionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const navigate = useNavigate();
-  const [state, setState] = useState<{ phase: Phase; label: WipeLabel }>({ phase: 'idle', label: { label: '' } });
+  const here = useLocation();
+  const [slow, setSlow] = useState(false);
   const busy = useRef(false);
-  const timers = useRef<number[]>([]);
+  const landed = useRef<(() => void) | null>(null);
+  const scrolls = useRef(new Map<string, number>()); // where each page was scrolled to
 
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach(clearTimeout);
-  }, []);
-
-  const later = (ms: number, fn: () => void) => {
-    timers.current.push(window.setTimeout(fn, ms));
-  };
-
-  const sweepOut = useCallback(() => {
-    setState((s) => ({ ...s, phase: 'out' }));
-    later(WIPE.out, () => {
-      busy.current = false;
-      setState((s) => ({ ...s, phase: 'idle' }));
-    });
-  }, []);
+  // The new page is on the screen
+  useLayoutEffect(() => {
+    landed.current?.();
+    landed.current = null;
+  }, [here]);
 
   const go = useCallback(
-    (to: string, label: WipeLabel) => {
+    async (to: string, { from, slide: way }: GoOptions = {}) => {
       if (busy.current) return;
-      preloadRoute(to); // fetch the next page while the bands cover the screen
-      if (reducedMotion()) {
+      busy.current = true;
+      const leaving = window.location.pathname;
+      const door = from ? rectOf(from) : null;
+      scrolls.current.set(leaving, window.scrollY);
+
+      const timer = setTimeout(() => setSlow(true), SLOW_MS);
+      await preloadRoute(to);
+      clearTimeout(timer);
+      setSlow(false);
+
+      let wayBack: Rect | null = null;
+      const change = async () => {
+        const arrived = new Promise<void>((done) => {
+          landed.current = done;
+          setTimeout(done, GIVE_UP_MS);
+        });
         navigate(to);
+        await arrived;
+        // Going back to the page this one was opened from: land where they left it
+        const behind = document.querySelector(`[data-door="${CSS.escape(leaving)}"]`);
+        window.scrollTo(0, behind ? (scrolls.current.get(window.location.pathname) ?? 0) : 0);
+        wayBack = behind && rectOf(behind);
+        document.documentElement.toggleAttribute('data-shrinking', !door && !way && !!wayBack);
+      };
+
+      if (!document.startViewTransition || still()) {
+        await change();
+        busy.current = false;
         return;
       }
-      busy.current = true;
-      setState({ phase: 'in', label });
-      later(WIPE.in + WIPE.hold, () => {
-        navigate(to);
-        sweepOut();
-      });
+      const t = document.startViewTransition(change);
+      t.ready
+        .then(() => {
+          if (door) grow(door);
+          else if (way) slide(way);
+          else if (wayBack) shrink(wayBack);
+          else rise();
+        })
+        .catch(() => {}); // the browser skipped it (a hidden tab): the page has changed all the same
+      t.updateCallbackDone.finally(() => (busy.current = false));
+      t.finished.finally(settle);
     },
-    [navigate, sweepOut]
+    [navigate],
   );
 
-  const reveal = useCallback(
-    (label: WipeLabel) => {
-      if (busy.current || reducedMotion()) return;
-      busy.current = true;
-      setState({ phase: 'hold', label });
-      later(WIPE.bootHold, sweepOut);
-    },
-    [sweepOut]
-  );
-
-  const api = useMemo(() => ({ go, reveal, isBusy: () => busy.current }), [go, reveal]);
+  const api = useMemo(() => ({ go, isBusy: () => busy.current }), [go]);
 
   return (
     <PageTransitionContext.Provider value={api}>
       {children}
-      {state.phase !== 'idle' && <Wipe phase={state.phase} label={state.label} />}
+      {slow && (
+        <div role="status" aria-label="Opening" className="fixed inset-x-0 top-0 z-[300] h-1 overflow-hidden">
+          <div className="h-full w-1/3 bg-brand-purple rounded-full" style={{ animation: 'loading-line 0.9s ease-in-out infinite alternate' }} />
+        </div>
+      )}
     </PageTransitionContext.Provider>
   );
 };

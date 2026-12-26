@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { usePageTransition } from '../components/transition/context';
 import { LockedError, openLetter, otherName, type OpenedLetter } from '../utils/api';
 import { lockText } from '../features/letters/lock';
 import { useNow } from '../features/letters/useNow';
@@ -23,7 +24,7 @@ type State =
 /** One letter: title, optional greeting, and the formatted body. Opening it is what counts toward the quota. */
 export const LetterReadPage: React.FC = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const { go } = usePageTransition();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [writer, setWriter] = useState<string | null>(null);
   const now = useNow(state.kind === 'locked' ? 1000 : null);
@@ -44,16 +45,16 @@ export const LetterReadPage: React.FC = () => {
 
   return (
     <div
-      className="relative w-full min-h-dvh text-white overflow-x-hidden selection:bg-brand-cyan selection:text-black"
+      className="relative w-full min-h-dvh text-white overflow-x-clip selection:bg-brand-cyan selection:text-black"
       style={{ backgroundColor: theme.bg }}
     >
       {theme.image && <PageBackgroundImage src={theme.image} />}
-      <div className="relative z-10 px-6 pt-6">
+      <div className="sticky top-0 z-20 px-4 pt-4 w-fit">
         <button
           type="button"
-          onClick={() => navigate('/lettersPage')}
-          className="opacity-60 hover:opacity-100 transition-opacity duration-200 text-sm font-body cursor-pointer flex items-center gap-1.5"
-          style={{ color: theme.strong }}
+          onClick={() => go('/lettersPage')}
+          className="h-10 px-3 rounded-full opacity-80 hover:opacity-100 transition-opacity duration-200 text-sm font-body cursor-pointer flex items-center gap-1.5"
+          style={{ color: theme.strong, backgroundColor: `color-mix(in srgb, ${theme.bg} 80%, transparent)` }}
         >
           <span>&larr;</span>
           <span>All letters</span>

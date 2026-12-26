@@ -25,23 +25,28 @@ interface LetterCardProps {
   compact?: boolean;
   /** New replies or reactions from the writer since you last looked */
   newReplies?: boolean;
-  onTap: (l: IndexLetter) => void;
+  /** The shuffle is passing over it. */
+  hop?: boolean;
+  onTap: (l: IndexLetter, card: Element) => void;
 }
 
 /** One letter in the index: titled or sealed, open or locked (with the reason). */
-export const LetterCard: React.FC<LetterCardProps> = ({ letter: l, writer, now, armed, compact, newReplies, onTap }) => {
+export const LetterCard: React.FC<LetterCardProps> = ({ letter: l, writer, now, armed, compact, newReplies, hop, onTap }) => {
   const read = !!l.openedAt;
   const left = leftText(l);
 
   return (
     <button
       type="button"
-      onClick={() => onTap(l)}
+      data-door={`/letters/read/${l.id}`}
+      onClick={(e) => onTap(l, e.currentTarget)}
       aria-disabled={l.locked || undefined}
-      className={`group w-full text-left rounded-2xl px-4 transition-all duration-200 cursor-pointer border ${
+      className={`group w-full text-left rounded-2xl px-4 transition-all duration-200 ease-snap cursor-pointer border active:scale-[0.98] ${
         compact ? 'py-3' : 'py-4'
       } ${
-        armed
+        hop
+          ? 'border-brand-cyan bg-brand-cyan/20 -translate-y-1'
+          : armed
           ? 'border-brand-cyan bg-brand-cyan/10'
           : l.locked
             ? 'border-white/5 bg-white/[0.03] text-white/45'

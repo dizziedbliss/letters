@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Getting around is smoother everywhere: a page grows out of the tile or letter you tap and folds back into it, and lists you've already seen show straight away, scrolled where you left them.
+- A bar at the bottom of Letters, Write and Games takes you to any section in one tap.
+- Home: Letters is now the biggest tile and shows how many are waiting, Write shows new replies, and the page made for you has its own tile. Letters opens straight to the list.
+- Letters and Write use the whole width on a laptop, with Random and "Open when" side by side. Shuffle hops across the letters before it opens one.
+- On the writing page, Delete moved into Settings. The way back stays on screen while you read a long letter.
 - **Breaking:** sent letters are final. Their words, title, banner, stickers, locks and notification text can no longer be changed. To fix one, unsend it (only possible until it's opened), edit it, and send it again.
 - A sent letter on the writing page shows a preview of exactly what the reader sees, with its replies underneath.
 - Opened letters can no longer be deleted.

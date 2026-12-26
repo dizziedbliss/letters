@@ -144,7 +144,7 @@ export const BoardPage: React.FC = () => {
 
       <header className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex justify-between gap-2 pointer-events-none">
         <div className={pill}>
-          <button type="button" aria-label="Back home" onClick={() => go('/home', { label: 'Home', code: '00' })} className={small}>
+          <button type="button" aria-label="Back home" onClick={() => go('/home')} className={small}>
             &larr;
           </button>
           <h1 className="pr-3 font-medium">Scrapbook</h1>

@@ -1,4 +1,5 @@
 // Data layer: talks to Supabase directly, row-level security decides who sees what.
+import { forgetAll } from './remember';
 import type { PostgrestError } from '@supabase/supabase-js';
 import type { Cell } from '../components/background/TileGridBackground';
 import { supabase } from '../lib/supabase';
@@ -43,6 +44,7 @@ export async function login(code: string): Promise<boolean> {
 }
 
 export const logout = async () => {
+  forgetAll();
   // before signing out: dropping the subscription needs the session
   await releasePush().catch(() => {});
   try {

@@ -1,7 +1,7 @@
 import { lazy } from 'react';
 
 // Each page is its own chunk, so the gate doesn't download the writer, the builder, etc.
-// preloadRoute() starts fetching one early (e.g. while the wipe covers the screen),
+// preloadRoute() starts fetching one early (e.g. when its door is tapped),
 // and lazy() reuses that same promise, so the page is usually ready by the time it mounts.
 
 const loaders = {
@@ -61,10 +61,10 @@ const BY_PATH: [string, Page][] = [
   ['/home', 'home'],
 ];
 
-/** Start downloading the page for a path. Safe to call any number of times. */
-export function preloadRoute(path: string) {
+/** Start downloading the page for a path, and wait for it. Safe to call any number of times. */
+export async function preloadRoute(path: string): Promise<void> {
   const hit = BY_PATH.find(([prefix]) => path.startsWith(prefix));
-  if (hit) load(hit[1]).catch(() => {}); // a failed preload just means it loads on mount instead
+  if (hit) await load(hit[1]).catch(() => {}); // a failed preload just means it loads on mount instead
 }
 
 /** Fetch every page once the browser is idle, so later doors open instantly. */

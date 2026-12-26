@@ -109,24 +109,16 @@
   to { transform: rotate(360deg); }
 }
 
-@keyframes wipe-in {
-  from { transform: translateX(115%); }
-  to { transform: translateX(0); }
-}
+/* One page turning into the next: components/transition moves these two pictures */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+[data-shrinking]::view-transition-old(root) { z-index: 1; }
+/* Anything with its own view-transition-name glides by itself (the dock and its marker) */
+::view-transition-group(*) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); }
 
-@keyframes wipe-out {
-  from { transform: translateX(0); }
-  to { transform: translateX(-115%); }
-}
-
-@keyframes wipe-text {
-  from { clip-path: inset(0 100% 0 0); transform: translateX(-24px); }
-  to { clip-path: inset(0 0 0 0); transform: translateX(0); }
-}
-
-@keyframes wipe-bar {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
+@keyframes loading-line {
+  from { transform: translateX(-60%); }
+  to { transform: translateX(260%); }
 }
 
 @keyframes lock-shake {

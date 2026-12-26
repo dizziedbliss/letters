@@ -52,7 +52,7 @@ export default function RealmPage() {
   const game = useRealmGame(name, showReaction);
   useEffect(() => openAudio(), []);
   const [setup, setSetup] = useState(false); // the start screen's house rules
-  const leave = () => go('/games', { label: 'Games', code: '04' });
+  const leave = () => go('/games');
 
   if (!game.state) {
     return (
